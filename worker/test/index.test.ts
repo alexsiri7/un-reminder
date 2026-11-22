@@ -23,6 +23,7 @@ const TOKEN_A = 'ur1_000000000000000a_' + 'a'.repeat(64)
 const TOKEN_B = 'ur1_000000000000000b_' + 'b'.repeat(64)
 const TOKEN_C = 'ur1_000000000000000c_' + 'c'.repeat(64)
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
+const CLIENT_IP = '203.0.113.7'
 
 async function seedToken(
   token: string,
@@ -89,8 +90,8 @@ function makeRequest(
   opts?: { method?: string; headers?: Record<string, string>; body?: unknown },
 ) {
   const url = `http://localhost${path}`
-  const init: RequestInit = { method: opts?.method ?? 'GET' }
-  if (opts?.headers) init.headers = opts.headers
+  // Cloudflare's edge sets CF-Connecting-IP on every real request; rateLimitMiddleware refuses one without it.
+  const init: RequestInit = { method: opts?.method ?? 'GET', headers: { 'CF-Connecting-IP': CLIENT_IP, ...opts?.headers } }
   if (opts?.body) init.body = JSON.stringify(opts.body)
   return new Request(url, init)
 }
@@ -150,8 +151,8 @@ async function mockIntegrityDecode(body: unknown, overrides: Partial<TokenPayloa
 function testEnv() {
   return {
     ...env,
-    // The real binding keys on the (absent) client IP and this file sends more than 60
-    // requests a minute; the limiter is Cloudflare's, not under test here.
+    // Every request here comes from CLIENT_IP and this file sends more than 60 a minute;
+    // the limiter is Cloudflare's, not under test here.
     REQUEST_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     UR_REQUESTY_KEY: 'test-requesty-key',
     UR_PLAY_INTEGRITY_SA_KEY: saKeyJson,
@@ -531,6 +532,7 @@ describe('un-reminder-worker', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'CF-Connecting-IP': CLIENT_IP,
         ...bearer(TOKEN_A),
       },
       body: '{ not valid json',
@@ -539,6 +541,7 @@ describe('un-reminder-worker', () => {
     const res = await app.fetch(req, testEnv(), ctx)
     await waitOnExecutionContext(ctx)
     expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Invalid JSON body' })
   })
 
   it('returns 400 on missing habitTitle', async () => {
@@ -1551,7 +1554,7 @@ describe('un-reminder-worker', () => {
 
   it('returns 200 on /v1/habit-fields when first HTTP call fails but retry succeeds', async () => {
     enqueueResponse(500, 'Internal Server Error')
-    mockRequestySuccess({ descriptionLadder: ['a', 'b', 'c', 'd', 'e', 'f'] })
+    mockRequestySuccess({ descriptionLadder: Array(6).fill('A description.') })
 
     const req = makeRequest('/v1/habit-fields', {
       method: 'POST',
@@ -1770,6 +1773,80 @@ describe('un-reminder-worker', () => {
       const res = await postRegister({ ...testEnv(), REQUEST_LIMITER: { limit: async () => ({ success: false }) } as RateLimit }, registerBody(), 'play-token')
       expect(res.status).toBe(429)
       expect(await res.json()).toEqual({ error: 'Rate limit exceeded' })
+    })
+  })
+
+  describe('REQUEST_LIMITER keys', () => {
+    /** A limiter that records each key it is asked about and refuses those in [refused]. */
+    function recordingLimiter(...refused: string[]) {
+      const keys: string[] = []
+      const limiter = {
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key)
+          return { success: !refused.includes(key) }
+        },
+      } as RateLimit
+      return { keys, limiter }
+    }
+
+    async function postFrom(e: ReturnType<typeof testEnv>, headers: Record<string, string>) {
+      const req = new Request('http://localhost/v1/habit-fields', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ title: 'Meditate' }),
+      })
+      const ctx = createExecutionContext()
+      const res = await app.fetch(req, e, ctx)
+      await waitOnExecutionContext(ctx)
+      return res
+    }
+
+    it('limits an authenticated caller by its network and by its token', async () => {
+      const { keys, limiter } = recordingLimiter()
+      mockRequestySuccess({ descriptionLadder: Array(6).fill('A description.') })
+      const res = await postHabitFields({ ...testEnv(), REQUEST_LIMITER: limiter }, TOKEN_A)
+      expect(res.status).toBe(200)
+      expect(keys).toEqual([`ip:${CLIENT_IP}`, `token:${parseTokenId(TOKEN_A)}`])
+    })
+
+    it('refuses a token past its own limit from any address, before integrity or spend', async () => {
+      const { limiter } = recordingLimiter(`token:${parseTokenId(TOKEN_C)}`)
+      const res = await postFrom({ ...testEnv(), REQUEST_LIMITER: limiter }, { 'CF-Connecting-IP': '198.51.100.9', ...bearer(TOKEN_C) })
+      expect(res.status).toBe(429)
+      expect(await res.json()).toEqual({ error: 'Rate limit exceeded' })
+      expect(fetchCallIndex).toBe(0)
+    })
+
+    it('never consults the token limit for a request that fails auth', async () => {
+      const { keys, limiter } = recordingLimiter()
+      const res = await postFrom({ ...testEnv(), REQUEST_LIMITER: limiter }, { 'CF-Connecting-IP': CLIENT_IP, ...bearer('ur1_00000000000000ff_' + 'f'.repeat(64)) })
+      expect(res.status).toBe(401)
+      expect(keys).toEqual([`ip:${CLIENT_IP}`])
+    })
+
+    it('shares one bucket across an IPv6 /64', async () => {
+      const { keys, limiter } = recordingLimiter('ip:2001:db8:0:1::/64')
+      const e = { ...testEnv(), REQUEST_LIMITER: limiter }
+      for (const ip of ['2001:db8:0:1::1', '2001:0DB8:0000:0001:ffff:ffff:ffff:ffff']) {
+        expect((await postFrom(e, { 'CF-Connecting-IP': ip, ...bearer(TOKEN_A) })).status).toBe(429)
+      }
+      expect(keys).toEqual(['ip:2001:db8:0:1::/64', 'ip:2001:db8:0:1::/64'])
+    })
+
+    it.each([
+      ['/v1/habit-fields', () => postFrom(testEnv(), bearer(TOKEN_A))],
+      [registerWire.path, async () => {
+        const req = new Request(`http://localhost${registerWire.path}`, { method: 'POST', body: JSON.stringify(registerBody()) })
+        const ctx = createExecutionContext()
+        const res = await app.fetch(req, testEnv(), ctx)
+        await waitOnExecutionContext(ctx)
+        return res
+      }],
+    ])('refuses %s without CF-Connecting-IP instead of pooling it with every such caller', async (_path, send) => {
+      const res = await send()
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'Missing client address' })
+      expect(fetchCallIndex).toBe(0)
     })
   })
 })

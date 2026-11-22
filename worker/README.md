@@ -178,9 +178,15 @@ model or prompt that produced it. Pricing constants in `src/lib/requesty.ts` fol
 | `2` | `google/gemini-3.6-flash`, `reasoning_effort: low` | Unchanged from `1` | 2026-09 | #376 model upgrade; thinking bounded and reserved inside `max_tokens` |
 | `3` | `vertex/gemini-3.8-flash`, `reasoning_effort: low` | Unchanged from `2` | 2026-09 | #434 model switch; roughly half the per-token price of 3.6-flash |
 
-### 6. Rate limiting (optional)
+### 6. Rate limiting
 
-Configure rate limiting rules at the Cloudflare zone dashboard level (not in Worker code).
+The `REQUEST_LIMITER` binding in `wrangler.toml` allows 60 requests a minute per bucket. Every
+route but `/v1/health` is limited by the caller's network — its IPv4 address, or its IPv6 `/64` —
+before the bearer token is checked; the generation routes are limited again by the verified token,
+so one token cannot outrun the limit by spreading across addresses. Either answers
+`429 { "error": "Rate limit exceeded" }`. A request without the `CF-Connecting-IP` header
+Cloudflare's edge sets answers `400 { "error": "Missing client address" }`. Zone-level rules in the
+Cloudflare dashboard can tighten this further.
 
 ## API
 
