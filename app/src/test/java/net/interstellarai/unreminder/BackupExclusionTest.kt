@@ -7,11 +7,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.w3c.dom.Element
 import org.xmlpull.v1.XmlPullParser
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 // The Worker token (DataStore) and location coordinates (Room) must never reach cloud backup
-// or device transfer (#512). Both gates are declarative, so a reverted flag or a dropped
-// exclude would otherwise build and lint clean.
+// or device transfer (#512). These gates are declarative, so a reverted flag, a dropped
+// manifest attribute or a dropped exclude would otherwise build and lint clean.
 @RunWith(RobolectricTestRunner::class)
 class BackupExclusionTest {
 
@@ -21,6 +24,20 @@ class BackupExclusionTest {
     @Test
     fun `the app opts out of backup`() {
         assertEquals(0, context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+    }
+
+    // Robolectric leaves ApplicationInfo.dataExtractionRulesRes unset, so read the source
+    // manifest: without this attribute device transfer copies everything despite allowBackup.
+    @Test
+    fun `the manifest applies the data extraction rules`() {
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val manifest = factory.newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))
+        val application = manifest.getElementsByTagName("application").item(0) as Element
+
+        assertEquals(
+            "@xml/data_extraction_rules",
+            application.getAttributeNS(ANDROID_NS, "dataExtractionRules"),
+        )
     }
 
     @Test
@@ -46,5 +63,9 @@ class BackupExclusionTest {
             }
         }
         return result
+    }
+
+    private companion object {
+        const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
     }
 }
