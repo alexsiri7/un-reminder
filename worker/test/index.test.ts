@@ -1599,7 +1599,17 @@ describe('un-reminder-worker', () => {
     it('mints a token for a Play-verified install that then authenticates a generation call', async () => {
       const body = registerBody()
       await mockIntegrityDecode(body)
-      const res = await postRegister(testEnv(), body, 'play-token')
+      const captureMessage = vi.spyOn(Sentry, 'captureMessage')
+      let res: Response
+      try {
+        res = await postRegister(testEnv(), body, 'play-token')
+        expect(captureMessage).toHaveBeenCalledWith('registration', {
+          level: 'info',
+          tags: { component: 'register' },
+        })
+      } finally {
+        captureMessage.mockRestore()
+      }
       expect(res.status).toBe(200)
       const { token, id } = (await res.json()) as { token: string; id: string }
       expect(parseTokenId(token)).toBe(id)
