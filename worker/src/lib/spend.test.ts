@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { getSpend, addSpend, spendKeys } from './spend'
+import * as Sentry from '@sentry/cloudflare'
+import { getSpend, addSpend, recordSpend, spendKeys } from './spend'
 
 const ID = '0123456789abcdef'
 const OTHER_ID = 'fedcba9876543210'
@@ -99,5 +100,23 @@ describe('addSpend', () => {
     // In real CF KV, result is likely 0.10 not 0.20 due to race.
     // In mock (synchronous Map), either value is acceptable.
     expect(daily).toBeGreaterThan(0)
+  })
+})
+
+describe('recordSpend', () => {
+  it('reports a failed write to Sentry instead of rejecting', async () => {
+    const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const kv = mockKV()
+    vi.mocked(kv.put).mockRejectedValue(new Error('KV write failed'))
+    try {
+      await expect(recordSpend(kv, 0.05, ID, 'generate-batch')).resolves.toBeUndefined()
+      expect(sentryCapture).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'KV write failed' }),
+        expect.objectContaining({ tags: { component: 'generate-batch', failure: 'add-spend' } }),
+      )
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
