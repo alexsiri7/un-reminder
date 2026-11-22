@@ -11,9 +11,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -105,7 +108,7 @@ class FeedbackUploadWorkerTest {
         assertFalse(screenshot.exists())
     }
 
-    @Test fun `doWork still deletes the screenshot when discarding the row fails`() = runTest {
+    @Test fun `doWork keeps the screenshot when discarding the row fails`() = runTest {
         val screenshot = tempFolder.newFile("screenshot.png")
         val item = PendingFeedbackEntity(
             id = 4L,
@@ -120,10 +123,10 @@ class FeedbackUploadWorkerTest {
         val result = worker.doWork()
 
         assertEquals(Result.failure(), result)
-        assertFalse(screenshot.exists())
+        assertTrue(screenshot.exists())
     }
 
-    @Test fun `doWork still succeeds when discarding an uploaded row fails`() = runTest {
+    @Test fun `doWork still succeeds and keeps the screenshot when discarding an uploaded row fails`() = runTest {
         val screenshot = tempFolder.newFile("screenshot.png")
         val item = PendingFeedbackEntity(
             id = 5L,
@@ -139,7 +142,23 @@ class FeedbackUploadWorkerTest {
 
         assertEquals(Result.success(), result)
         coVerify(exactly = 1) { mockRepository.deleteById(5L) }
-        assertFalse(screenshot.exists())
+        assertTrue(screenshot.exists())
+    }
+
+    @Test fun `doWork propagates cancellation while discarding the row`() {
+        val screenshot = tempFolder.newFile("screenshot.png")
+        val item = PendingFeedbackEntity(
+            id = 6L,
+            screenshotPath = screenshot.absolutePath,
+            description = "cancelled",
+            queuedAt = Instant.now()
+        )
+        coEvery { mockRepository.getPending() } returns listOf(item)
+        coEvery { mockGitHubApiService.submit(any(), any(), any()) } just Runs
+        coEvery { mockRepository.deleteById(6L) } throws CancellationException("worker stopped")
+
+        assertThrows(CancellationException::class.java) { runBlocking { worker.doWork() } }
+        assertTrue(screenshot.exists())
     }
 
     @Test fun `WORK_NAME constant is defined`() {

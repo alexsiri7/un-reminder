@@ -86,14 +86,17 @@ class FeedbackUploadWorker @AssistedInject constructor(
         return Result.success()
     }
 
+    // The screenshot is deleted only once its row is gone: a row that survives is submitted again,
+    // and it must still have its screenshot when it is.
     private suspend fun discard(item: PendingFeedbackEntity) {
-        item.screenshotPath?.let { File(it).delete() }
         try {
             feedbackRepository.deleteById(item.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to discard item ${item.id}", e)
+            return
         }
+        item.screenshotPath?.let { File(it).delete() }
     }
 }
