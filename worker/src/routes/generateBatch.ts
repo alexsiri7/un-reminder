@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import type { ActivityMode, AppEnv, GenerateBatchRequest, GenerateBatchResponse, NotificationVariant, SpriteOption, VariantShape } from '../types'
 import { ACTIVITY_MODES, VARIANT_SHAPES } from '../types'
 import { addSpend } from '../lib/spend'
+import { dataNotice, quote } from '../lib/promptData'
 import { readGenerationVersion } from '../lib/generationVersion'
 import { callRequestyWithSchemaRetry, COST_PER_OUTPUT_TOKEN, COST_PER_INPUT_TOKEN, REASONING_TOKEN_BUDGET } from '../lib/requesty'
 import * as Sentry from '@sentry/cloudflare'
@@ -32,15 +33,15 @@ export function buildPrompt(habitTitle: string, habitTags: string[], locationNam
     : `Output a JSON array of ${n} objects. Each object must have:\n${schema}\nNo markdown, no commentary.`
 
   const contextLines: string[] = []
-  if (habitTags.length > 0) contextLines.push(`Tags: ${habitTags.join(', ')}`)
-  if (locationName) contextLines.push(`Location: "${locationName}"`)
-  if (timeOfDay) contextLines.push(`Time of day: "${timeOfDay}"`)
-  if (personalContext) contextLines.push(`Style: "${personalContext}"`)
+  if (habitTags.length > 0) contextLines.push(`Tags: ${quote(habitTags)}`)
+  if (locationName) contextLines.push(`Location: ${quote(locationName)}`)
+  if (timeOfDay) contextLines.push(`Time of day: ${quote(timeOfDay)}`)
+  if (personalContext) contextLines.push(`Style: ${quote(personalContext)}`)
   const contextBlock = contextLines.length > 0 ? contextLines.join('\n') + '\n' : ''
 
   const spriteBlock = sprites.length > 0
     ? `\nAvailable sprites (mascot illustrations), one per line as tag — description:\n` +
-      sprites.map((s) => `${s.tag} — ${s.description}`).join('\n') + '\n'
+      sprites.map((s) => `${quote(s.tag)} — ${quote(s.description)}`).join('\n') + '\n'
     : ''
   const spriteRule = sprites.length > 0
     ? `9. Pair each message with a "spriteTag" chosen ONLY from the sprite list above. Pick playfully — the costume does not need to match the habit, and an unexpected pairing is better than a literal one. Vary the sprites across the ${n} messages.\n`
@@ -51,7 +52,8 @@ export function buildPrompt(habitTitle: string, habitTags: string[], locationNam
 
   return (
     `You are a notification writer for a habit-tracker app.\n` +
-    `Habit: "${habitTitle}"\n` +
+    dataNotice +
+    `Habit: ${quote(habitTitle)}\n` +
     contextBlock +
     modeBlock +
     spriteBlock +
