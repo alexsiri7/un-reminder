@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import type { AppEnv } from '../types'
-import { addSpend } from '../lib/spend'
+import { recordSpend } from '../lib/spend'
 import { dataNotice, quote } from '../lib/promptData'
 import { callRequestyWithSchemaRetry, COST_PER_OUTPUT_TOKEN, COST_PER_INPUT_TOKEN } from '../lib/requesty'
 
@@ -75,11 +75,7 @@ export async function habitFieldsHandler(c: Context<AppEnv>): Promise<Response> 
 
   const spendDollars =
     result.outputTokens * COST_PER_OUTPUT_TOKEN + result.inputTokens * COST_PER_INPUT_TOKEN
-  c.executionCtx.waitUntil(
-    addSpend(c.env.UR_SPEND, spendDollars, c.get('tokenIdentity').id).catch((err) =>
-      console.error('[habitFields] addSpend failed:', err, { spendDollars }),
-    ),
-  )
+  c.executionCtx.waitUntil(recordSpend(c.env.UR_SPEND, spendDollars, c.get('tokenIdentity').id, 'habit-fields'))
 
   return c.json(result.data)
 }

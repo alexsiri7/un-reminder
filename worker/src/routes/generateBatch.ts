@@ -1,11 +1,10 @@
 import type { Context } from 'hono'
 import type { ActivityMode, AppEnv, GenerateBatchRequest, GenerateBatchResponse, NotificationVariant, SpriteOption, VariantShape } from '../types'
 import { ACTIVITY_MODES, VARIANT_SHAPES } from '../types'
-import { addSpend } from '../lib/spend'
+import { recordSpend } from '../lib/spend'
 import { dataNotice, quote } from '../lib/promptData'
 import { readGenerationVersion } from '../lib/generationVersion'
 import { callRequestyWithSchemaRetry, COST_PER_OUTPUT_TOKEN, COST_PER_INPUT_TOKEN, REASONING_TOKEN_BUDGET } from '../lib/requesty'
-import * as Sentry from '@sentry/cloudflare'
 
 const shapeGuide =
   `- QUESTION: asks the user something\n` +
@@ -213,15 +212,7 @@ export async function generateBatchHandler(c: Context<AppEnv>): Promise<Response
 
   const spendDollars =
     result.outputTokens * COST_PER_OUTPUT_TOKEN + result.inputTokens * COST_PER_INPUT_TOKEN
-  c.executionCtx.waitUntil(
-    addSpend(c.env.UR_SPEND, spendDollars, c.get('tokenIdentity').id).catch((err) => {
-      console.error('[generateBatch] addSpend failed:', err, { spendDollars })
-      Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
-        tags: { component: 'generate-batch', failure: 'add-spend' },
-        contexts: { spend: { spendDollars } },
-      })
-    }),
-  )
+  c.executionCtx.waitUntil(recordSpend(c.env.UR_SPEND, spendDollars, c.get('tokenIdentity').id, 'generate-batch'))
 
   const response: GenerateBatchResponse = { variants: result.data, generationVersion }
   return c.json(response)

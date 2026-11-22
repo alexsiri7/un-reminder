@@ -689,38 +689,51 @@ describe('un-reminder-worker', () => {
     expect(((await res.json()) as SpendCapBody).capScope).toBe(spendWire.capScopes.user)
   })
 
-  it('returns 402 when a spend counter holds a non-numeric value', async () => {
+  it.each([
+    ['user', 'daily'],
+    ['user', 'monthly'],
+    ['global', 'daily'],
+    ['global', 'monthly'],
+  ] as const)('returns 402 when the %s %s spend counter holds a non-numeric value', async (capScope, capType) => {
     const e = testEnv()
-    await e.UR_SPEND.put(dailySpendKey(), 'NaN')
+    await e.UR_SPEND.put(spendKeys(capScope === 'user' ? parseTokenId(TOKEN_A)! : undefined)[capType], 'NaN')
 
     const res = await postBatch(e, TOKEN_A)
     expect(res.status).toBe(402)
-    expect(await res.json()).toMatchObject({ capType: spendWire.capTypes.daily, capScope: spendWire.capScopes.global })
+    expect(await res.json()).toMatchObject({ capType: spendWire.capTypes[capType], capScope: spendWire.capScopes[capScope] })
     expect(fetchCallIndex).toBe(0)
   })
 
-  it('leaves the spend counters untouched when upstream reports non-numeric usage', async () => {
+  it.each([
+    ['generate-batch', postBatch, [{ text: 'Go stretch!', shape: 'TERSE' }]],
+    ['habit-fields', postHabitFields, { descriptionLadder: Array(6).fill('A description.') }],
+  ] as const)('closes the caps once %s upstream reports non-numeric usage', async (component, post, content) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
     try {
       const e = testEnv()
       enqueueResponse(
         200,
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify([{ text: 'Go stretch!', shape: 'TERSE' }]) } }],
+          choices: [{ message: { content: JSON.stringify(content) } }],
           usage: { prompt_tokens: { cached: 100 }, completion_tokens: 50 },
         }),
         { 'Content-Type': 'application/json' },
       )
-      expect((await postBatch(e, TOKEN_A)).status).toBe(200)
-      expect(await e.UR_SPEND.get(dailySpendKey(TOKEN_A))).toBeNull()
-      expect(await e.UR_SPEND.get(dailySpendKey())).toBeNull()
+      expect((await post(e, TOKEN_A)).status).toBe(200)
       expect(sentryCapture).toHaveBeenCalledWith(
         expect.any(Error),
-        expect.objectContaining({ tags: { component: 'generate-batch', failure: 'add-spend' } }),
+        expect.objectContaining({ tags: { component, failure: 'non-finite-spend' } }),
       )
+
+      const res = await post(e, TOKEN_B)
+      expect(res.status).toBe(402)
+      expect(await res.json()).toMatchObject({ capScope: spendWire.capScopes.global })
+      expect(fetchCallIndex).toBe(1)
     } finally {
       error.mockRestore()
+      warn.mockRestore()
       sentryCapture.mockRestore()
     }
   })
