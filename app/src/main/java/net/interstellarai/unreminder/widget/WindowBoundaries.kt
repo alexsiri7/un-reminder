@@ -8,7 +8,7 @@ object WindowBoundaries {
 
     /**
      * The next instant at which some window opens or closes, or null when no window ever
-     * does. A window is open through its end second (see HabitAvailabilityService), so it
+     * does. A window is open through its end second (see HabitEligibility.covers), so it
      * closes one second later.
      */
     fun next(windows: List<WindowEntity>, now: LocalDateTime): LocalDateTime? {

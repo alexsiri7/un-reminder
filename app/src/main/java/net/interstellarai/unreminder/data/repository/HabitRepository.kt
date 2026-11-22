@@ -7,12 +7,12 @@ import net.interstellarai.unreminder.data.db.HabitLocationCrossRefDao
 import net.interstellarai.unreminder.data.db.HabitWindowCrossRef
 import net.interstellarai.unreminder.data.db.HabitWindowCrossRefDao
 import net.interstellarai.unreminder.data.db.bit
+import net.interstellarai.unreminder.domain.DayBoundaries
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import kotlinx.coroutines.flow.Flow
+import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
+import java.time.ZonedDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,7 +20,8 @@ import javax.inject.Singleton
 class HabitRepository @Inject constructor(
     private val habitDao: HabitDao,
     private val crossRefDao: HabitLocationCrossRefDao,
-    private val windowCrossRefDao: HabitWindowCrossRefDao
+    private val windowCrossRefDao: HabitWindowCrossRefDao,
+    private val clock: Clock,
 ) {
     fun getAll(): Flow<List<HabitEntity>> = habitDao.getAll()
 
@@ -40,28 +41,25 @@ class HabitRepository @Inject constructor(
         currentLocationIds: Set<Long>,
         mode: ActivityMode
     ): List<HabitEntity> {
+        val now = ZonedDateTime.now(clock)
+        val day = DayBoundaries.of(now)
         // COMPLETED today: excluded until midnight (done for the day).
-        val completedCutoff = LocalDate.now()
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val completedCutoff = day.startOfDayMillis
         // "now" is passed so the DAO can correlate per-habit cooldown_minutes (see HabitDao.kt).
-        val nowEpochMillis = Instant.now().toEpochMilli()
+        val nowEpochMillis = now.toInstant().toEpochMilli()
         // Per-habit daily cap boundary: same epoch as completedCutoff today, kept as a
         // distinct named param so the SQL stays self-documenting if cooldown semantics diverge.
         val startOfDayCutoff = completedCutoff
         // Room crashes if IN-clause receives an empty list. Use an impossible ID (-1) so the
         // clause is syntactically valid but never matches any real habit row.
         val ids = if (currentLocationIds.isEmpty()) listOf(-1L) else currentLocationIds.toList()
-        val currentSecondOfDay = LocalTime.now().toSecondOfDay()
-        val dayOfWeekBit = 1 shl (LocalDate.now().dayOfWeek.value - 1)
         return habitDao.getEligibleHabits(
             ids,
             completedCutoff,
             nowEpochMillis,
             startOfDayCutoff,
-            currentSecondOfDay,
-            dayOfWeekBit,
+            day.secondOfDay,
+            day.dayOfWeekBit,
             mode.bit
         )
     }

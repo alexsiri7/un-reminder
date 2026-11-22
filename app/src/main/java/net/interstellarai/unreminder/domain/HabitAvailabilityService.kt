@@ -1,15 +1,6 @@
 package net.interstellarai.unreminder.domain
 
 import android.util.Log
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.ui.graphics.vector.ImageVector
 import io.sentry.Breadcrumb
 import io.sentry.Sentry
 import io.sentry.SentryLevel
@@ -17,47 +8,14 @@ import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.data.repository.WindowRepository
-import net.interstellarai.unreminder.domain.model.ActivityState
 import net.interstellarai.unreminder.domain.model.TriggerStatus
 import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.geofence.GeofenceManager
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
+import java.time.Clock
+import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
-
-sealed class AvailabilityStatus {
-    object Available : AvailabilityStatus()
-    object NewHabit : AvailabilityStatus()
-    data class Unavailable(val reasons: List<UnavailableReason>) : AvailabilityStatus()
-}
-
-enum class UnavailableReason { INACTIVE, LOCATION, TIME_WINDOW, ACTIVITY_MODE, COMPLETED, COOLDOWN, DAILY_LIMIT }
-
-val UnavailableReason.icon: ImageVector
-    get() = when (this) {
-        UnavailableReason.LOCATION -> Icons.Default.LocationOff
-        UnavailableReason.COMPLETED -> Icons.Default.CheckCircle
-        UnavailableReason.TIME_WINDOW -> Icons.Outlined.Schedule
-        UnavailableReason.ACTIVITY_MODE -> Icons.Default.DirectionsWalk
-        UnavailableReason.COOLDOWN -> Icons.Outlined.HourglassEmpty
-        UnavailableReason.INACTIVE -> Icons.Default.PauseCircle
-        UnavailableReason.DAILY_LIMIT -> Icons.Default.EventBusy
-    }
-
-val UnavailableReason.label: String
-    get() = when (this) {
-        UnavailableReason.INACTIVE -> "inactive"
-        UnavailableReason.LOCATION -> "location"
-        UnavailableReason.TIME_WINDOW -> "time window"
-        UnavailableReason.ACTIVITY_MODE -> "activity"
-        UnavailableReason.COMPLETED -> "completed today"
-        UnavailableReason.COOLDOWN -> "in cooldown"
-        UnavailableReason.DAILY_LIMIT -> "daily limit reached"
-    }
 
 /**
  * Whether a notification may fire for a habit with this status. This is the trigger gate and
@@ -86,6 +44,7 @@ class HabitAvailabilityService @Inject constructor(
     private val triggerRepository: TriggerRepository,
     private val geofenceManager: GeofenceManager,
     private val activityRecognitionManager: ActivityRecognitionManager,
+    private val clock: Clock,
 ) {
     companion object {
         private const val TAG = "HabitAvailabilityService"
@@ -99,7 +58,7 @@ class HabitAvailabilityService @Inject constructor(
 
     /**
      * Computes the current availability status for an existing habit, checking each
-     * ineligibility reason independently (mirroring the SQL in HabitDao.getEligibleHabits).
+     * ineligibility reason independently (see [HabitEligibility]).
      *
      * The service fetches its own locationIds and windowIds for the given habit.
      */
@@ -174,74 +133,24 @@ class HabitAvailabilityService @Inject constructor(
         locationIds: Set<Long>,
         windowIds: Set<Long>,
     ): AvailabilityStatus {
-        val reasons = mutableListOf<UnavailableReason>()
-
-        // --- Active --- (mirrors `h.active = 1` in HabitDao.getEligibleHabits)
-        if (!habit.active) reasons += UnavailableReason.INACTIVE
-
-        // --- Location ---
-        // Habit has location restrictions AND current location not in them.
-        if (locationIds.isNotEmpty()) {
-            val currentIds = geofenceManager.currentLocationIds.value
-            if (currentIds.none { it in locationIds }) {
-                reasons += UnavailableReason.LOCATION
-                recordLocationDenial(habit.id, currentIds)
-            }
+        val now = ZonedDateTime.now(clock)
+        val startOfDayMillis = DayBoundaries.of(now).startOfDayMillis
+        val facts = EligibilityFacts(
+            requiredLocationIds = locationIds,
+            currentLocationIds = if (locationIds.isEmpty()) emptySet() else geofenceManager.currentLocationIds.value,
+            windowIds = windowIds,
+            activeWindows = if (windowIds.isEmpty()) emptyList() else windowRepository.getActiveWindows(),
+            activityState = if (habit.supportedModes.isEmpty()) null else activityRecognitionManager.resolve().state,
+            lastFiredOrDismissedMillis =
+                if (habit.cooldownMinutes > 0) triggerRepository.getLastFiredOrDismissedForHabit(habit.id) else null,
+            completedTodayCount = triggerRepository.countCompletedSince(habit.id, startOfDayMillis),
+            dailyCompletionCount = triggerRepository.countDailyCompletionsSince(habit.id, startOfDayMillis),
+        )
+        val status = HabitEligibility.evaluate(habit, facts, now)
+        if (status is AvailabilityStatus.Unavailable && UnavailableReason.LOCATION in status.reasons) {
+            recordLocationDenial(habit.id, facts.currentLocationIds)
         }
-
-        // --- Time window ---
-        // Habit has windows AND current time not in any active window for today.
-        if (windowIds.isNotEmpty()) {
-            val now = LocalTime.now()
-            val currentSecondOfDay = now.toSecondOfDay()
-            val dayOfWeekBit = 1 shl (LocalDate.now().dayOfWeek.value - 1)
-            val activeWindows = windowRepository.getActiveWindows()
-                .filter { it.id in windowIds }
-            val inWindow = activeWindows.any { w ->
-                w.startTime.toSecondOfDay() <= currentSecondOfDay &&
-                    w.endTime.toSecondOfDay() >= currentSecondOfDay &&
-                    (w.daysOfWeekBitmask and dayOfWeekBit) != 0
-            }
-            if (!inWindow) reasons += UnavailableReason.TIME_WINDOW
-        }
-
-        // --- Activity mode ---
-        // Habit supports a subset of modes AND the current one is not among them. Cycling has
-        // no mode to match and never blocks here: the user has come looking.
-        if (habit.supportedModes.isNotEmpty()) {
-            val state = activityRecognitionManager.resolve().state
-            if (state is ActivityState.Mode && state.mode !in habit.supportedModes) {
-                reasons += UnavailableReason.ACTIVITY_MODE
-            }
-        }
-
-        // --- Completed today ---
-        // status = 'COMPLETED' (exact, matching the SQL) since start of today.
-        val completedCutoff = LocalDate.now()
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
-        val completedCount = triggerRepository.countCompletedSince(habit.id, completedCutoff)
-        if (completedCount > 0) reasons += UnavailableReason.COMPLETED
-
-        // --- Cooldown ---
-        // DISMISSED, FIRED, EXPIRED, LATER or OPENED within cooldown_minutes (mirrors SQL; 0 cooldown = no restriction).
-        if (habit.cooldownMinutes > 0) {
-            val nowEpochMillis = Instant.now().toEpochMilli()
-            val cooldownCutoff = nowEpochMillis - habit.cooldownMinutes * 60 * 1000L
-            val lastFiredOrDismissed = triggerRepository.getLastFiredOrDismissedForHabit(habit.id)
-            if (lastFiredOrDismissed != null && lastFiredOrDismissed > cooldownCutoff) {
-                reasons += UnavailableReason.COOLDOWN
-            }
-        }
-
-        // --- Daily limit --- (mirrors `COUNT(...) < h.daily_limit` in HabitDao.getEligibleHabits;
-        // counts only COMPLETED actions since start-of-day; dismissed/fired do not count.)
-        val dailyTotal = triggerRepository.countDailyCompletionsSince(habit.id, completedCutoff)
-        if (dailyTotal >= habit.dailyLimit) reasons += UnavailableReason.DAILY_LIMIT
-
-        return if (reasons.isEmpty()) AvailabilityStatus.Available
-        else AvailabilityStatus.Unavailable(reasons)
+        return status
     }
 
     private fun recordLocationDenial(habitId: Long, currentIds: Set<Long>) {

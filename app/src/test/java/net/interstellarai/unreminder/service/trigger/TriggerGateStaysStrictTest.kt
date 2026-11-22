@@ -33,6 +33,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalTime
 
@@ -58,7 +59,7 @@ class TriggerGateStaysStrictTest {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        habitRepository = HabitRepository(db.habitDao(), db.habitLocationCrossRefDao(), db.habitWindowCrossRefDao())
+        habitRepository = HabitRepository(db.habitDao(), db.habitLocationCrossRefDao(), db.habitWindowCrossRefDao(), Clock.systemDefaultZone())
         triggerRepository = TriggerRepository(db.triggerDao())
         val geofenceManager: GeofenceManager = mockk {
             every { currentLocationIds } returns MutableStateFlow<Set<Long>>(emptySet()).asStateFlow()
@@ -70,6 +71,7 @@ class TriggerGateStaysStrictTest {
             triggerRepository,
             geofenceManager,
             activityRecognitionManager,
+            Clock.systemDefaultZone(),
         )
         pipeline = TriggerPipeline(
             habitRepository = habitRepository,

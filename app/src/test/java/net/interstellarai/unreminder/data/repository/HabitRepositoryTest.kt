@@ -9,10 +9,12 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.Assert.assertEquals
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 
 class HabitRepositoryTest {
 
@@ -21,12 +23,16 @@ class HabitRepositoryTest {
     private lateinit var windowCrossRefDao: HabitWindowCrossRefDao
     private lateinit var repo: HabitRepository
 
+    // Wednesday 2026-11-18, 09:30:15 in Madrid (UTC+1).
+    private val zone = ZoneId.of("Europe/Madrid")
+    private val now = Instant.parse("2026-11-18T08:30:15Z")
+
     @Before
     fun setup() {
         habitDao = mockk()
         crossRefDao = mockk()
         windowCrossRefDao = mockk()
-        repo = HabitRepository(habitDao, crossRefDao, windowCrossRefDao)
+        repo = HabitRepository(habitDao, crossRefDao, windowCrossRefDao, Clock.fixed(now, zone))
     }
 
     @Test
@@ -57,20 +63,27 @@ class HabitRepositoryTest {
     }
 
     @Test
-    fun `getEligibleHabits passes nowEpochMillis (not pre-subtracted by 3h) as third arg`() = runTest {
-        val captured = slot<Long>()
+    fun `getEligibleHabits reads every time argument from the injected clock in its zone`() = runTest {
+        val completedCutoff = slot<Long>()
+        val nowMillis = slot<Long>()
+        val startOfDay = slot<Long>()
+        val secondOfDay = slot<Int>()
+        val dayOfWeekBit = slot<Int>()
         coEvery {
-            habitDao.getEligibleHabits(any(), any(), capture(captured), any(), any(), any(), any())
+            habitDao.getEligibleHabits(
+                any(), capture(completedCutoff), capture(nowMillis), capture(startOfDay),
+                capture(secondOfDay), capture(dayOfWeekBit), any(),
+            )
         } returns emptyList()
 
-        val before = Instant.now().toEpochMilli()
         repo.getEligibleHabits(emptySet(), ActivityMode.SITTING)
-        val after = Instant.now().toEpochMilli()
 
-        assertTrue(captured.captured >= before - 1000)
-        assertTrue(captured.captured <= after + 1000)
-        val threeHoursMillis = 3 * 3600 * 1000L
-        assertTrue(captured.captured > before - threeHoursMillis + 60_000)
+        val midnight = Instant.parse("2026-11-17T23:00:00Z").toEpochMilli()
+        assertEquals(midnight, completedCutoff.captured)
+        assertEquals(now.toEpochMilli(), nowMillis.captured)
+        assertEquals(midnight, startOfDay.captured)
+        assertEquals(9 * 3600 + 30 * 60 + 15, secondOfDay.captured)
+        assertEquals(1 shl 2, dayOfWeekBit.captured)
     }
 
     @Test
