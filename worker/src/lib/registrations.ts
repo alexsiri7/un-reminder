@@ -13,7 +13,7 @@ export async function getRegistrationsToday(kv: KVNamespace): Promise<number> {
 /**
  * Soft ceiling like the spend counters (src/lib/spend.ts): the read-modify-write is not atomic,
  * so concurrent registrations can each count once over a stale read. Acceptable at this scale;
- * REQUEST_LIMITER still bounds each caller.
+ * REGISTER_LIMITER still bounds each caller's network.
  */
 export async function countRegistration(kv: KVNamespace): Promise<void> {
   const count = await getRegistrationsToday(kv)

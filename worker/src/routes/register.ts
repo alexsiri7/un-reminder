@@ -37,7 +37,8 @@ function reportRejection(reason: string, extra: Record<string, unknown> = {}) {
  * The auth bootstrap: a Play-verified install trades an integrity token bound to this request's
  * body for its own per-user token. Unauthenticated by design, so it fails closed whenever Google
  * or the registration counter cannot be read, and the daily ceiling is checked before the decode
- * so an exhausted day costs no decode quota.
+ * so an exhausted day costs no decode quota. REGISTER_LIMITER bounds how many decodes one network
+ * can cost.
  */
 export async function registerHandler(c: Context<{ Bindings: Env }>) {
   const maxPerDay = parseInt(c.env.UR_MAX_REGISTRATIONS_PER_DAY, 10)

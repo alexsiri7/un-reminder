@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import type { Env } from './types'
 import { authMiddleware } from './middleware/auth'
 import { integrityMiddleware } from './middleware/integrity'
-import { rateLimitMiddleware, tokenRateLimitMiddleware } from './middleware/rateLimit'
+import { rateLimitMiddleware, registerRateLimitMiddleware, tokenRateLimitMiddleware } from './middleware/rateLimit'
 import { spendGate } from './middleware/spendGate'
 import { healthHandler } from './routes/health'
 import { generateBatchHandler } from './routes/generateBatch'
@@ -16,7 +16,8 @@ const app = new Hono<{ Bindings: Env }>()
 app.get('/v1/health', healthHandler)
 
 // The auth bootstrap — no bearer token; the route runs its own integrity check (routes/register.ts)
-app.use('/v1/register', rateLimitMiddleware)
+// behind the network rate-limit, then the tighter register limit
+app.use('/v1/register', rateLimitMiddleware, registerRateLimitMiddleware)
 app.post('/v1/register', registerHandler)
 
 // Shared protection for all AI generation routes — applied in order: network rate-limit → auth → token rate-limit → integrity → spend gate

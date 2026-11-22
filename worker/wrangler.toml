@@ -53,3 +53,13 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit  = 60
   period = 60
+
+# POST /v1/register only, per client network: every attempt there can cost a Play Integrity
+# decode from the Cloud project's shared daily quota (README.md, "Rate limiting").
+[[ratelimits]]
+name         = "REGISTER_LIMITER"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit  = 1
+  period = 60

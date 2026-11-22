@@ -7,6 +7,8 @@ export interface Env {
   UR_TOKENS: KVNamespace
   // Rate limit binding
   REQUEST_LIMITER: RateLimit
+  // The tighter per-network limit on POST /v1/register, where every attempt can cost a decode
+  REGISTER_LIMITER: RateLimit
   // Secrets (set via `wrangler secret put`)
   UR_REQUESTY_KEY: string
   SENTRY_DSN?: string

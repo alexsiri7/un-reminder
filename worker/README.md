@@ -113,7 +113,8 @@ step 4 the Release workflow fails before building.
 **What is enforced.** On the generation routes the gate runs after the bearer token is verified
 and before the spend gate, so an unauthenticated generation request never costs a decode and a
 rejected build never reads spend. `POST /v1/register` is the exception: it has no bearer token, so
-any request carrying the header costs a decode, bounded only by `REQUEST_LIMITER`.
+any request carrying the header costs a decode, and `REGISTER_LIMITER` bounds that to one a minute
+per network (see "Rate limiting").
 
 | Verdict | Outcome |
 |---------|---------|
@@ -185,8 +186,11 @@ route but `/v1/health` is limited by the caller's network — its IPv4 address, 
 before the bearer token is checked; the generation routes are limited again by the verified token,
 so one token cannot outrun the limit by spreading across addresses. Either answers
 `429 { "error": "Rate limit exceeded" }`. A request without the `CF-Connecting-IP` header
-Cloudflare's edge sets answers `400 { "error": "Missing client address" }`. Zone-level rules in the
-Cloudflare dashboard can tighten this further.
+Cloudflare's edge sets answers `400 { "error": "Missing client address" }`. `POST /v1/register` is
+limited again by the `REGISTER_LIMITER` binding, 1 request a minute per network, because each
+attempt can spend one of the Cloud project's 10 000 daily decodes; a network past it gets the same
+`429 { "error": "Rate limit exceeded" }`. Zone-level rules in the Cloudflare dashboard can tighten
+this further.
 
 ## API
 
@@ -223,7 +227,8 @@ missing, not a string or empty after that answers `400`.
 The token is returned this once. Its record is labelled `self:<deviceLabel>`, sits on the default
 spend caps, is not integrity-exempt and is revoked like any other (`npm run tokens -- disable <id>`).
 
-Abuse bounds: the route sits behind `REQUEST_LIMITER`, and at most `UR_MAX_REGISTRATIONS_PER_DAY`
+Abuse bounds: the route sits behind `REQUEST_LIMITER` and the tighter `REGISTER_LIMITER` (one
+attempt a minute per network), and at most `UR_MAX_REGISTRATIONS_PER_DAY`
 tokens are minted per UTC day across every install, counted in `UR_SPEND` under
 `registrations:day:<date>`. Past that it answers `429 { "error": "Daily registration limit reached" }`
 before any decode — distinct from the limiter's `429 { "error": "Rate limit exceeded" }`. The
