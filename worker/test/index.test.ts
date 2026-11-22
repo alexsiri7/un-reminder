@@ -4,6 +4,7 @@ import {
   waitOnExecutionContext,
 } from 'cloudflare:test'
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
+import * as Sentry from '@sentry/cloudflare'
 import app from '../src/index'
 import { sha256Hex, type TokenPayload } from '../src/lib/integrity'
 import { parseTokenId, tokenKey } from '../src/lib/tokens'
@@ -726,6 +727,7 @@ describe('un-reminder-worker', () => {
 
   it('lets the request through when the spend counters cannot be read', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
     try {
       const downKV = {
         get: async () => {
@@ -737,8 +739,13 @@ describe('un-reminder-worker', () => {
       const res = await postBatch({ ...testEnv(), UR_SPEND: downKV }, TOKEN_A)
       expect(res.status).toBe(200)
       expect(error).toHaveBeenCalledWith('[spendGate] KV read failed, allowing request through:', expect.any(Error))
+      expect(sentryCapture).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'kv down' }),
+        { tags: { component: 'spend-gate', failure: 'kv-read', token_id: parseTokenId(TOKEN_A) } },
+      )
     } finally {
       error.mockRestore()
+      sentryCapture.mockRestore()
     }
   })
 
