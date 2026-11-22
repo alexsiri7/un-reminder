@@ -1,3 +1,5 @@
+import * as Sentry from '@sentry/cloudflare'
+
 export function utcDay(d: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 }
@@ -55,7 +57,32 @@ async function putSpend(kv: KVNamespace, tokenId: string | undefined, dollars: n
  * Concurrent requests can race and slightly under-count spend; with several users the
  * Worker-wide counter is the one most likely to race. Acceptable for a handful of friends.
  * Durable Objects would be needed for exact accounting.
+ *
+ * A non-finite amount is written as-is: the counters then read back non-finite, which
+ * spendGate counts as cap reached until the keys expire.
  */
 export async function addSpend(kv: KVNamespace, dollars: number, tokenId: string): Promise<void> {
   await Promise.all([putSpend(kv, tokenId, dollars), putSpend(kv, undefined, dollars)])
+}
+
+/**
+ * Record a request's spend in the background and never reject: report a failed write, and a
+ * non-finite amount (untyped upstream usage), which closes every cap it lands in until expiry.
+ */
+export function recordSpend(kv: KVNamespace, dollars: number, tokenId: string, component: string): Promise<void> {
+  const contexts = { spend: { spendDollars: String(dollars) } }
+  if (!Number.isFinite(dollars)) {
+    console.error(`[${component}] non-finite spend amount, counters now read as cap reached:`, dollars)
+    Sentry.captureException(new Error(`non-finite spend amount ${dollars}`), {
+      tags: { component, failure: 'non-finite-spend' },
+      contexts,
+    })
+  }
+  return addSpend(kv, dollars, tokenId).catch((err) => {
+    console.error(`[${component}] addSpend failed:`, err, { spendDollars: dollars })
+    Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
+      tags: { component, failure: 'add-spend' },
+      contexts,
+    })
+  })
 }
