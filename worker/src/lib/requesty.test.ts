@@ -395,4 +395,29 @@ describe('callRequestyWithSchemaRetry', () => {
     sentryCapture.mockRestore()
     sentryMessage.mockRestore()
   })
+
+  it.each([
+    ['malformed JSON', 'Drink water at Jane\'s flat on Elm Street {', () => null],
+    ['schema-invalid JSON', '{"message":"Drink water at Jane\'s flat on Elm Street"}', () => null],
+  ])('never sends the reply text to logs or Sentry on %s', async (_case, reply, validate) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
+    const sentryMessage = vi.spyOn(Sentry, 'captureMessage').mockReturnValue({} as ReturnType<typeof Sentry.captureMessage>)
+    const response = {
+      status: 200,
+      body: { choices: [{ message: { content: reply }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } },
+    }
+    mockFetchResponses(response, response)
+
+    const result = await callRequestyWithSchemaRetry('key', 'model', 'prompt', 'strict', validate)
+
+    expect(result).toBeNull()
+    expect(sentryCapture.mock.calls.length + sentryMessage.mock.calls.length).toBe(1)
+    const reported = JSON.stringify([warn.mock.calls, sentryMessage.mock.calls, sentryCapture.mock.calls], (_k, v) =>
+      v instanceof Error ? { message: v.message, stack: v.stack } : v)
+    expect(reported).not.toMatch(/Drink|Jane|Elm/)
+    warn.mockRestore()
+    sentryCapture.mockRestore()
+    sentryMessage.mockRestore()
+  })
 })

@@ -131,28 +131,30 @@ export async function callRequestyWithSchemaRetry<T>(
       continue
     }
 
-    const sample = result.text.slice(0, 200)
+    // Never log or report the reply text, nor JSON.parse's error message (V8 quotes
+    // the input in it): replies carry habit, location and personal context.
+    const diagnostics = { isRetry, finishReason: result.finishReason, length: result.text.length }
     try {
       const parsed = JSON.parse(result.text)
       const validated = validate(parsed)
       if (validated !== null) {
         return { data: validated, outputTokens: totalOutputTokens, inputTokens: totalInputTokens }
       }
-      console.warn('[requesty] schema validation failed', { isRetry, text: sample })
+      console.warn('[requesty] schema validation failed', diagnostics)
       // Only report to Sentry on final failure; first-attempt misses are expected
       // and recovered via stricterPrompt retry.
       if (isRetry) {
         Sentry.captureMessage('Requesty schema validation failed', {
           level: 'warning',
-          contexts: { requesty: { text: sample } },
+          contexts: { requesty: diagnostics },
         })
       }
-    } catch (err) {
-      console.warn('[requesty] JSON.parse failed', { isRetry, err, text: sample })
+    } catch {
+      console.warn('[requesty] JSON.parse failed', diagnostics)
       if (isRetry) {
-        Sentry.captureException(toError(err), {
+        Sentry.captureException(new Error('Requesty reply was not valid JSON'), {
           tags: { 'requesty.failure': 'json-parse' },
-          contexts: { requesty: { text: sample } },
+          contexts: { requesty: diagnostics },
         })
       }
     }
