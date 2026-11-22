@@ -1611,6 +1611,7 @@ describe('un-reminder-worker', () => {
         captureMessage.mockRestore()
       }
       expect(res.status).toBe(200)
+      expect(res.headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate')
       const { token, id } = (await res.json()) as { token: string; id: string }
       expect(parseTokenId(token)).toBe(id)
 
