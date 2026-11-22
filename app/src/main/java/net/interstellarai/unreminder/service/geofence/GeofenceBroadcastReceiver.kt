@@ -8,7 +8,6 @@ import android.util.Log
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import dagger.hilt.android.AndroidEntryPoint
-import io.sentry.Breadcrumb
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import net.interstellarai.unreminder.widget.WidgetRefresher
@@ -68,16 +67,9 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 }
             }
         }
-        // Recorded on every broadcast, including ones that change nothing, so the next
-        // captured fault carries the transition history that led to it.
-        Sentry.addBreadcrumb(Breadcrumb().apply {
-            category = "geofence"
-            message = "Geofence transition"
-            level = SentryLevel.INFO
-            setData("transition", transitionName(transition))
-            setData("location_ids", triggeringIds.toString())
-            setData("resulting_set_size", geofenceManager.currentLocationIds.value.size.toString())
-        })
+        // Stays in logcat, never Sentry: which saved places the user entered or left, and
+        // when, is location data, which the privacy policy keeps on the device.
+        Log.d(TAG, "Geofence transition: ${transitionName(transition)} ids=$triggeringIds")
         if (changed) widgetRefresher.refresh()
     }
 
