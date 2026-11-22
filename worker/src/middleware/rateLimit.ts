@@ -35,17 +35,31 @@ async function withinLimit(c: Context<AppEnv>, key: string): Promise<boolean> {
   return success
 }
 
-/** [ip] itself when IPv4, else the /64 prefix of the IPv6 address as four expanded groups. */
+/**
+ * [ip] itself when IPv4, else the /64 prefix of the IPv6 address as four expanded groups.
+ * An IPv4-mapped address (::ffff:a.b.c.d) is an IPv4 client and keys as that IPv4 address,
+ * since its /64 is the same for every mapped address.
+ */
 export function clientNetwork(ip: string): string {
   if (!ip.includes(':')) return ip
-  const [head, tail] = ip.toLowerCase().split('::')
-  const groups = (part: string | undefined) => (part ? part.split(':') : [])
-  const headGroups = groups(head)
-  // An embedded IPv4 tail (::ffff:192.0.2.1) fills two groups.
-  const tailGroups = groups(tail).flatMap((g) => (g.includes('.') ? ['0', '0'] : [g]))
-  const fill = tail === undefined ? [] : Array<string>(8 - headGroups.length - tailGroups.length).fill('0')
+  const groups = ipv6Groups(ip)
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join('.')
+  }
+  return groups.slice(0, 4).map((g) => g.toString(16)).join(':') + '::/64'
+}
+
+/** The eight 16-bit groups of an IPv6 address, with `::` expanded and an IPv4 tail split in two. */
+function ipv6Groups(ip: string): number[] {
+  const [head, tail] = ip.split('::')
+  const parse = (part: string | undefined) =>
+    (part ? part.split(':') : []).flatMap((g) => {
+      if (!g.includes('.')) return [parseInt(g, 16)]
+      const [a, b, c, d] = g.split('.').map(Number)
+      return [(a << 8) | b, (c << 8) | d]
+    })
+  const headGroups = parse(head)
+  const tailGroups = parse(tail)
+  const fill = tail === undefined ? [] : Array<number>(8 - headGroups.length - tailGroups.length).fill(0)
   return [...headGroups, ...fill, ...tailGroups]
-    .slice(0, 4)
-    .map((g) => g.replace(/^0+(?=.)/, ''))
-    .join(':') + '::/64'
 }
