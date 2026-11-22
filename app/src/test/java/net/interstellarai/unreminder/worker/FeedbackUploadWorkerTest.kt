@@ -13,8 +13,12 @@ import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.time.Instant
 
@@ -24,6 +28,8 @@ class FeedbackUploadWorkerTest {
     private val mockWorkerParams: WorkerParameters = mockk(relaxed = true)
     private val mockRepository: FeedbackRepository = mockk(relaxUnitFun = true)
     private val mockGitHubApiService: GitHubApiService = mockk()
+
+    @get:Rule val tempFolder = TemporaryFolder()
 
     private lateinit var worker: FeedbackUploadWorker
 
@@ -61,10 +67,11 @@ class FeedbackUploadWorkerTest {
         coVerify(exactly = 1) { mockRepository.deleteById(1L) }
     }
 
-    @Test fun `doWork returns retry on IOException`() = runTest {
+    @Test fun `doWork returns retry on IOException and keeps the item for the next attempt`() = runTest {
+        val screenshot = tempFolder.newFile("screenshot.png")
         val item = PendingFeedbackEntity(
             id = 2L,
-            screenshotPath = null,
+            screenshotPath = screenshot.absolutePath,
             description = "crash report",
             queuedAt = Instant.now()
         )
@@ -75,12 +82,14 @@ class FeedbackUploadWorkerTest {
 
         assertEquals(Result.retry(), result)
         coVerify(exactly = 0) { mockRepository.deleteById(any()) }
+        assertTrue(screenshot.exists())
     }
 
-    @Test fun `doWork returns failure on non-transient exception`() = runTest {
+    @Test fun `doWork returns failure on non-transient exception and discards the item`() = runTest {
+        val screenshot = tempFolder.newFile("screenshot.png")
         val item = PendingFeedbackEntity(
             id = 3L,
-            screenshotPath = null,
+            screenshotPath = screenshot.absolutePath,
             description = "weird failure",
             queuedAt = Instant.now()
         )
@@ -90,7 +99,8 @@ class FeedbackUploadWorkerTest {
         val result = worker.doWork()
 
         assertEquals(Result.failure(), result)
-        coVerify(exactly = 0) { mockRepository.deleteById(any()) }
+        coVerify(exactly = 1) { mockRepository.deleteById(3L) }
+        assertFalse(screenshot.exists())
     }
 
     @Test fun `WORK_NAME constant is defined`() {

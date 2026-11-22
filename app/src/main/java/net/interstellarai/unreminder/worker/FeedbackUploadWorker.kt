@@ -7,6 +7,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import net.interstellarai.unreminder.BuildConfig
+import net.interstellarai.unreminder.data.db.PendingFeedbackEntity
 import net.interstellarai.unreminder.data.repository.FeedbackRepository
 import net.interstellarai.unreminder.service.github.GitHubApiService
 import net.interstellarai.unreminder.service.log.collectLogs
@@ -66,17 +67,25 @@ class FeedbackUploadWorker @AssistedInject constructor(
                     ?.takeIf { it.exists() }
 
                 gitHubApiService.submit(title, body, screenshotFile)
-                feedbackRepository.deleteById(item.id)
-                screenshotFile?.delete()
+                discard(item)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Upload failed for item ${item.id}", e)
                 val isTransient = e is IOException || e.cause is IOException
-                return if (isTransient) Result.retry() else Result.failure()
+                if (isTransient) return Result.retry()
+                // A permanent failure is never retried, so the queued text and screenshot would
+                // otherwise stay on the device forever.
+                discard(item)
+                return Result.failure()
             }
         }
 
         return Result.success()
+    }
+
+    private suspend fun discard(item: PendingFeedbackEntity) {
+        feedbackRepository.deleteById(item.id)
+        item.screenshotPath?.let { File(it).delete() }
     }
 }
