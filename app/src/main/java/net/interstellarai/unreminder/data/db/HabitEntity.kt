@@ -3,6 +3,7 @@ package net.interstellarai.unreminder.data.db
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import net.interstellarai.unreminder.domain.DedicationLadder
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import java.time.Instant
 
@@ -14,7 +15,7 @@ data class HabitEntity(
     @ColumnInfo(name = "dedication_level")
     val dedicationLevel: Int = 2,
     @ColumnInfo(name = "description_ladder")
-    val descriptionLadder: List<String> = List(6) { "" },
+    val descriptionLadder: List<String> = List(DedicationLadder.LEVEL_COUNT) { "" },
     @ColumnInfo(name = "auto_adjust_level")
     val autoAdjustLevel: Boolean = true,
     @ColumnInfo(name = "daily_limit")
