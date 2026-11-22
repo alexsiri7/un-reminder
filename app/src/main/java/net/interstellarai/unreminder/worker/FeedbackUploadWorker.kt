@@ -75,7 +75,9 @@ class FeedbackUploadWorker @AssistedInject constructor(
                 val isTransient = e is IOException || e.cause is IOException
                 if (isTransient) return Result.retry()
                 // A permanent failure is never retried, so the queued text and screenshot would
-                // otherwise stay on the device forever.
+                // otherwise stay on the device forever. GitHubApiService maps every non-2xx
+                // response to a plain RuntimeException, so this also discards on a backend 5xx or
+                // 429; retrying those would need that mapping to distinguish them first.
                 discard(item)
                 return Result.failure()
             }
@@ -85,7 +87,13 @@ class FeedbackUploadWorker @AssistedInject constructor(
     }
 
     private suspend fun discard(item: PendingFeedbackEntity) {
-        feedbackRepository.deleteById(item.id)
         item.screenshotPath?.let { File(it).delete() }
+        try {
+            feedbackRepository.deleteById(item.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to discard item ${item.id}", e)
+        }
     }
 }

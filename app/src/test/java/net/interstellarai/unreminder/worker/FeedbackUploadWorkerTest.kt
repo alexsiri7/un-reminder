@@ -51,9 +51,10 @@ class FeedbackUploadWorkerTest {
     }
 
     @Test fun `doWork submits queued item and deletes on success`() = runTest {
+        val screenshot = tempFolder.newFile("screenshot.png")
         val item = PendingFeedbackEntity(
             id = 1L,
-            screenshotPath = null,
+            screenshotPath = screenshot.absolutePath,
             description = "test feedback",
             queuedAt = Instant.now()
         )
@@ -65,6 +66,7 @@ class FeedbackUploadWorkerTest {
         assertEquals(Result.success(), result)
         coVerify(exactly = 1) { mockGitHubApiService.submit(any(), any(), any()) }
         coVerify(exactly = 1) { mockRepository.deleteById(1L) }
+        assertFalse(screenshot.exists())
     }
 
     @Test fun `doWork returns retry on IOException and keeps the item for the next attempt`() = runTest {
@@ -100,6 +102,43 @@ class FeedbackUploadWorkerTest {
 
         assertEquals(Result.failure(), result)
         coVerify(exactly = 1) { mockRepository.deleteById(3L) }
+        assertFalse(screenshot.exists())
+    }
+
+    @Test fun `doWork still deletes the screenshot when discarding the row fails`() = runTest {
+        val screenshot = tempFolder.newFile("screenshot.png")
+        val item = PendingFeedbackEntity(
+            id = 4L,
+            screenshotPath = screenshot.absolutePath,
+            description = "disk full",
+            queuedAt = Instant.now()
+        )
+        coEvery { mockRepository.getPending() } returns listOf(item)
+        coEvery { mockGitHubApiService.submit(any(), any(), any()) } throws RuntimeException("400 bad request")
+        coEvery { mockRepository.deleteById(4L) } throws IllegalStateException("database is locked")
+
+        val result = worker.doWork()
+
+        assertEquals(Result.failure(), result)
+        assertFalse(screenshot.exists())
+    }
+
+    @Test fun `doWork still succeeds when discarding an uploaded row fails`() = runTest {
+        val screenshot = tempFolder.newFile("screenshot.png")
+        val item = PendingFeedbackEntity(
+            id = 5L,
+            screenshotPath = screenshot.absolutePath,
+            description = "uploaded",
+            queuedAt = Instant.now()
+        )
+        coEvery { mockRepository.getPending() } returns listOf(item)
+        coEvery { mockGitHubApiService.submit(any(), any(), any()) } just Runs
+        coEvery { mockRepository.deleteById(5L) } throws IllegalStateException("database is locked")
+
+        val result = worker.doWork()
+
+        assertEquals(Result.success(), result)
+        coVerify(exactly = 1) { mockRepository.deleteById(5L) }
         assertFalse(screenshot.exists())
     }
 
