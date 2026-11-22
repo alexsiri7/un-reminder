@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest'
 import {
   INTEGRITY_HEADER,
   IntegrityDecodeError,
+  MAX_CLOCK_SKEW_MS,
   MAX_TOKEN_AGE_MS,
   decodeIntegrityToken,
   evaluateVerdict,
@@ -55,6 +56,7 @@ describe('evaluateVerdict', () => {
     ['a token without request details', goodPayload({ requestDetails: undefined }), 'hash-mismatch'],
     ['a token older than the window', goodPayload({ requestDetails: { requestHash: HASH, timestampMillis: String(NOW - 11 * 60_000) } }), 'stale'],
     ['a token from the future', goodPayload({ requestDetails: { requestHash: HASH, timestampMillis: String(NOW + 11 * 60_000) } }), 'stale'],
+    ['a token two minutes in the future', goodPayload({ requestDetails: { requestHash: HASH, timestampMillis: String(NOW + 2 * 60_000) } }), 'stale'],
     ['a token with no timestamp', goodPayload({ requestDetails: { requestHash: HASH } }), 'stale'],
     ['an unrecognised build', goodPayload({ appIntegrity: { appRecognitionVerdict: 'UNRECOGNIZED_VERSION' } }), 'unrecognized-app'],
     ['no app verdict at all', goodPayload({ appIntegrity: undefined }), 'unrecognized-app'],
@@ -69,6 +71,13 @@ describe('evaluateVerdict', () => {
     expect(evaluateVerdict(at(9 * 60_000), expected)).toBeNull()
     expect(evaluateVerdict(at(MAX_TOKEN_AGE_MS), expected)).toBeNull()
     expect(evaluateVerdict(at(11 * 60_000), expected)).toBe('stale')
+  })
+
+  it('accepts a token within clock skew ahead and rejects one beyond it', () => {
+    const ahead = (ms: number) => goodPayload({ requestDetails: { requestHash: HASH, timestampMillis: String(NOW + ms) } })
+    expect(evaluateVerdict(ahead(5_000), expected)).toBeNull()
+    expect(evaluateVerdict(ahead(MAX_CLOCK_SKEW_MS), expected)).toBeNull()
+    expect(evaluateVerdict(ahead(MAX_CLOCK_SKEW_MS + 1), expected)).toBe('stale')
   })
 })
 
