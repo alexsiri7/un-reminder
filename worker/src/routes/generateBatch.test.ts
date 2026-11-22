@@ -52,11 +52,26 @@ describe('validateVariants', () => {
     expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl: null }])).toBeNull()
   })
 
-  it('returns null if actionUrl does not start with https://', () => {
-    expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl: 'http://youtube.com/results' }])).toBeNull()
-    expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl: 'youtube.com/results' }])).toBeNull()
-    expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl: 'intent://evil' }])).toBeNull()
-    expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl: 'file:///etc/passwd' }])).toBeNull()
+  it('returns null if actionUrl is not an https YouTube search URL', () => {
+    const rejected = [
+      'http://www.youtube.com/results?search_query=squat+form',
+      'www.youtube.com/results?search_query=squat+form',
+      'intent://evil',
+      'file:///etc/passwd',
+      'https://evil.example/results?search_query=squat+form',
+      'https://www.youtube.com.evil.example/results?search_query=squat+form',
+      'https://evil.example/?u=https://www.youtube.com/results?search_query=x',
+      'https://www.youtube.com@evil.example/results?search_query=squat+form',
+      'https://user@www.youtube.com/results?search_query=squat+form',
+      'https://www.youtube.com:8443/results?search_query=squat+form',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://www.youtube.com/redirect?q=https://evil.example',
+      'https://www.youtube.com/results',
+      'https://www.youtube.com/results?search_query=',
+    ]
+    for (const actionUrl of rejected) {
+      expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl }]), actionUrl).toBeNull()
+    }
   })
 
   it('returns null for empty array', () => {

@@ -26,6 +26,7 @@ class TriggerNotificationTest {
     private lateinit var notificationManager: NotificationManager
     private lateinit var helper: NotificationHelper
     private val resolver = SpriteResolver()
+    private val videoUrl = "https://www.youtube.com/results?search_query=squat+form"
 
     @Before
     fun setup() {
@@ -179,7 +180,7 @@ class TriggerNotificationTest {
     @Test
     fun `trigger notifications carry exactly Open and Later with or without a video`() {
         val plain = posted(triggerId = 42L, spriteTag = null)
-        val withVideo = posted(triggerId = 43L, spriteTag = null, actionUrl = "https://example.com/v")
+        val withVideo = posted(triggerId = 43L, spriteTag = null, actionUrl = videoUrl)
 
         assertEquals(listOf("Open", "Later"), plain.actions.map { it.title })
         assertEquals(listOf("Open", "Later"), withVideo.actions.map { it.title })
@@ -200,13 +201,15 @@ class TriggerNotificationTest {
     @Test
     fun `a video-bearing variant shows the indicator in the sub text`() {
         val plain = posted(triggerId = 42L, spriteTag = null)
-        val withVideo = posted(triggerId = 43L, spriteTag = null, actionUrl = "https://example.com/v")
-        val insecure = posted(triggerId = 44L, spriteTag = null, actionUrl = "http://example.com/v")
+        val withVideo = posted(triggerId = 43L, spriteTag = null, actionUrl = videoUrl)
+        val insecure = posted(triggerId = 44L, spriteTag = null, actionUrl = "http://www.youtube.com/results?search_query=squat")
+        val offSite = posted(triggerId = 45L, spriteTag = null, actionUrl = "https://example.com/v")
 
         val subText = { n: Notification -> n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() }
         assertEquals(NotificationHelper.VIDEO_INDICATOR, subText(withVideo))
         assertNull(subText(plain))
         assertNull(subText(insecure))
+        assertNull(subText(offSite))
         assertEquals(habitLabel(43L), textOf(withVideo))
     }
 
@@ -227,7 +230,7 @@ class TriggerNotificationTest {
         for ((style, notification) in eachStyle()) {
             assertEquals("$style", listOf("Open", "Later"), notification.actions.map { it.title })
         }
-        for ((style, notification) in eachStyle(actionUrl = "https://example.com/v")) {
+        for ((style, notification) in eachStyle(actionUrl = videoUrl)) {
             assertEquals("$style", listOf("Open", "Later"), notification.actions.map { it.title })
         }
     }
@@ -236,7 +239,7 @@ class TriggerNotificationTest {
     // in every style as long as no style sets a summary.
     @Test
     fun `every style shows the video indicator in the sub text and none sets a summary`() {
-        for ((style, notification) in eachStyle(actionUrl = "https://example.com/v")) {
+        for ((style, notification) in eachStyle(actionUrl = videoUrl)) {
             assertEquals("$style", NotificationHelper.VIDEO_INDICATOR, subTextOf(notification))
             assertNull("$style", notification.extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
             assertEquals("$style", "body", notification.extras.getString(Notification.EXTRA_TITLE))

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import net.interstellarai.unreminder.R
 import net.interstellarai.unreminder.domain.model.NotificationStyle
+import net.interstellarai.unreminder.domain.model.isYouTubeSearchUrl
 import net.interstellarai.unreminder.ui.theme.CompletedLowFloor
 import net.interstellarai.unreminder.ui.theme.Later
 import net.interstellarai.unreminder.ui.theme.Opened
@@ -177,7 +178,7 @@ class NotificationHelper @Inject constructor(
         }
 
         // The video itself is watched from the variant view; the notification only flags it.
-        if (actionUrl != null && actionUrl.startsWith("https://")) {
+        if (actionUrl != null && isYouTubeSearchUrl(actionUrl)) {
             builder.setSubText(VIDEO_INDICATOR)
         }
 

@@ -78,6 +78,25 @@ const isActivityMode = (value: unknown): value is ActivityMode =>
   typeof value === 'string' && (ACTIVITY_MODES as readonly string[]).includes(value)
 
 /**
+ * The only link a variant may carry is the YouTube search the prompt asks for: the app opens
+ * it in one tap, so any other URL the model returns is a phishing surface, not a feature.
+ */
+export function isYouTubeSearchUrl(value: string): boolean {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  return url.protocol === 'https:' &&
+    url.host === 'www.youtube.com' &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/results' &&
+    (url.searchParams.get('search_query') ?? '').trim() !== ''
+}
+
+/**
  * A variant written for an activity outside [supportedModes] is dropped rather than failing
  * the batch: its text is for a context the habit is never in, so keeping it would only take
  * up pool space the app can never draw from. Each such drop is counted on [stats] so the
@@ -104,7 +123,7 @@ export function validateVariants(
       continue
     }
     if (actionUrl !== undefined) {
-      if (typeof actionUrl !== 'string' || !actionUrl.startsWith('https://')) return null
+      if (typeof actionUrl !== 'string' || !isYouTubeSearchUrl(actionUrl)) return null
     }
     // An invented tag drops out rather than failing the batch — the app rotates when it is absent.
     const tag = typeof spriteTag === 'string' && allowedSpriteTags.has(spriteTag) ? spriteTag : undefined
