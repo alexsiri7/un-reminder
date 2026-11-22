@@ -132,8 +132,10 @@ Every `403` body is `{ "error": "Play Integrity check failed", "reason": <reason
 stays "who are you" (bearer token), `403` is "you, but not from a Play build".
 
 Device integrity is deliberately not a gate: blocking on it would lock out friends on custom
-ROMs or unlocked bootloaders and buys nothing at this scale. The verdict is logged with the
-token label and set as the `device_integrity` Sentry tag so a pattern can still be seen.
+ROMs or unlocked bootloaders and buys nothing at this scale. The verdict is logged and set as
+the `device_integrity` Sentry tag so a pattern can still be seen. Successful requests and
+registrations carry no token id or label in logs or Sentry; only rejection and failure lines name
+the token id, so an abusing token can still be disabled.
 
 **Degrade mode.** The Worker is the sole enforcer and fails closed. When Google cannot be asked
 it answers `503` after exactly one decode attempt (Google clears the verdicts of a token

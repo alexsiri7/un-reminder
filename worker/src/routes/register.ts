@@ -90,8 +90,8 @@ export async function registerHandler(c: Context<{ Bindings: Env }>) {
     })
   }
 
-  console.log('[register] registered', { id, label })
-  Sentry.captureMessage('registration', { level: 'info', tags: { component: 'register', token_id: id, token_label: label } })
+  console.log('[register] registered')
+  Sentry.captureMessage('registration', { level: 'info', tags: { component: 'register' } })
   const response: RegisterResponse = { token, id }
   return c.json(response)
 }

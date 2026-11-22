@@ -252,8 +252,9 @@ describe('un-reminder-worker', () => {
     expect(fetchCallIndex).toBe(0)
   })
 
-  it('accepts two users\' tokens and tells them apart', async () => {
+  it('accepts two users\' tokens without naming either in logs or Sentry tags', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const setTag = vi.spyOn(Sentry, 'setTag')
     try {
       for (const token of [TOKEN_A, TOKEN_B]) {
         mockRequestySuccess({ descriptionLadder: Array(6).fill('A description.') })
@@ -267,9 +268,15 @@ describe('un-reminder-worker', () => {
         await waitOnExecutionContext(ctx)
         expect(res.status).toBe(200)
       }
-      expect(log).toHaveBeenCalledWith('[auth] authenticated', { id: '000000000000000a', label: 'alex' })
-      expect(log).toHaveBeenCalledWith('[auth] authenticated', { id: '000000000000000b', label: 'friend' })
+      const logged = JSON.stringify(log.mock.calls)
+      for (const identifier of ['000000000000000a', '000000000000000b', 'alex', 'friend']) {
+        expect(logged).not.toContain(identifier)
+      }
+      const tagged = setTag.mock.calls.map(([key]) => key)
+      expect(tagged).not.toContain('token_id')
+      expect(tagged).not.toContain('token_label')
     } finally {
+      setTag.mockRestore()
       log.mockRestore()
     }
   })
@@ -331,7 +338,7 @@ describe('un-reminder-worker', () => {
       await waitOnExecutionContext(ctx)
       expect(res.status).toBe(200)
       expect(fetchCallIndex).toBe(1)
-      expect(log).toHaveBeenCalledWith('[integrity] exempt token', { id: '000000000000000a', label: 'alex' })
+      expect(log).toHaveBeenCalledWith('[integrity] exempt token')
     } finally {
       log.mockRestore()
     }
@@ -358,7 +365,7 @@ describe('un-reminder-worker', () => {
       expect(fetchMock.mock.calls[0][0]).toBe('https://oauth2.googleapis.com/token')
       expect(fetchMock.mock.calls[1][0]).toContain(':decodeIntegrityToken')
       expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({ integrityToken: 'play-token' })
-      expect(log).toHaveBeenCalledWith('[integrity] verified', { id: '000000000000000c', label: 'play-user', device: ['MEETS_DEVICE_INTEGRITY'] })
+      expect(log).toHaveBeenCalledWith('[integrity] verified', { device: ['MEETS_DEVICE_INTEGRITY'] })
       // The handler still parsed the body the middleware had already read for hashing.
       expect(JSON.parse(fetchMock.mock.calls[2][1].body as string).messages[0].content).toContain('Habit: "Morning stretch"')
     } finally {
@@ -1592,7 +1599,17 @@ describe('un-reminder-worker', () => {
     it('mints a token for a Play-verified install that then authenticates a generation call', async () => {
       const body = registerBody()
       await mockIntegrityDecode(body)
-      const res = await postRegister(testEnv(), body, 'play-token')
+      const captureMessage = vi.spyOn(Sentry, 'captureMessage')
+      let res: Response
+      try {
+        res = await postRegister(testEnv(), body, 'play-token')
+        expect(captureMessage).toHaveBeenCalledWith('registration', {
+          level: 'info',
+          tags: { component: 'register' },
+        })
+      } finally {
+        captureMessage.mockRestore()
+      }
       expect(res.status).toBe(200)
       const { token, id } = (await res.json()) as { token: string; id: string }
       expect(parseTokenId(token)).toBe(id)
@@ -1617,7 +1634,9 @@ describe('un-reminder-worker', () => {
       const generated = await app.fetch(req, testEnv(), ctx)
       await waitOnExecutionContext(ctx)
       expect(generated.status).toBe(200)
-      expect(log).toHaveBeenCalledWith('[integrity] verified', { id, label: 'self:Pixel 8', device: ['MEETS_DEVICE_INTEGRITY'] })
+      expect(log).toHaveBeenCalledWith('[integrity] verified', { device: ['MEETS_DEVICE_INTEGRITY'] })
+      expect(JSON.stringify(log.mock.calls)).not.toContain(id)
+      expect(JSON.stringify(log.mock.calls)).not.toContain('Pixel 8')
       expect(JSON.stringify([log.mock.calls, warn.mock.calls])).not.toContain(token.slice(-64))
     })
 

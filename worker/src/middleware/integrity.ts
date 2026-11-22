@@ -18,7 +18,7 @@ export type IntegrityRejection =
 /**
  * Decodes [token] with Google and checks it vouches for a Play-recognised, licensed install that
  * sent exactly [body]; null when it does. Fails closed when Google cannot be asked (missing
- * secret, 429/5xx). [logFields] identify the caller in every log line.
+ * secret, 429/5xx). [logFields] identify the caller in every rejection log line.
  */
 export async function verifyIntegrity(
   saKey: string | undefined,
@@ -72,7 +72,7 @@ export async function verifyIntegrity(
   const device = payload.deviceIntegrity?.deviceRecognitionVerdict ?? []
   Sentry.setTag('integrity', 'verified')
   Sentry.setTag('device_integrity', device.join(',') || 'none')
-  console.log('[integrity] verified', { ...logFields, device })
+  console.log('[integrity] verified', { device })
   return null
 }
 
@@ -88,7 +88,7 @@ export const integrityMiddleware: MiddlewareHandler<AppEnv> = async (c, next) =>
 
   if (integrityExempt) {
     Sentry.setTag('integrity', 'exempt')
-    console.log('[integrity] exempt token', { id, label })
+    console.log('[integrity] exempt token')
     await next()
     return
   }
