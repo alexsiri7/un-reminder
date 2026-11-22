@@ -53,11 +53,15 @@ export const spendGate: MiddlewareHandler<AppEnv> = async (c, next) => {
     return c.json(body, 402)
   }
 
+  // A corrupted counter reads back as NaN, which compares false against every cap: count it as
+  // reached so the gate fails closed until the key expires.
+  const reached = (spent: number, cap: number) => !Number.isFinite(spent) || spent >= cap
+
   // A user over both their own cap and the service's hears that it is theirs: retrying once
   // the service recovers would only run them into their own cap again.
-  if (spend.user.daily >= caps.user.daily) return reject('user', 'daily')
-  if (spend.user.monthly >= caps.user.monthly) return reject('user', 'monthly')
-  if (spend.global.daily >= caps.global.daily) return reject('global', 'daily')
-  if (spend.global.monthly >= caps.global.monthly) return reject('global', 'monthly')
+  if (reached(spend.user.daily, caps.user.daily)) return reject('user', 'daily')
+  if (reached(spend.user.monthly, caps.user.monthly)) return reject('user', 'monthly')
+  if (reached(spend.global.daily, caps.global.daily)) return reject('global', 'daily')
+  if (reached(spend.global.monthly, caps.global.monthly)) return reject('global', 'monthly')
   await next()
 }

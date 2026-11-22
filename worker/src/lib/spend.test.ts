@@ -80,6 +80,14 @@ describe('addSpend', () => {
     expect((await getSpend(kv)).daily).toBeCloseTo(0.15, 5)
   })
 
+  it('refuses a non-finite amount without writing any counter', async () => {
+    const store = new Map<string, string>()
+    const kv = mockKV(store)
+    await expect(addSpend(kv, NaN, ID)).rejects.toThrow('non-finite')
+    await expect(addSpend(kv, Infinity, ID)).rejects.toThrow('non-finite')
+    expect(store.size).toBe(0)
+  })
+
   // NOTE: KV lacks atomic CAS — concurrent calls can under-count spend.
   // This is intentional (soft cap per PRD). Test documents the known behavior:
   it('KNOWN LIMITATION: concurrent writes may under-count spend', async () => {

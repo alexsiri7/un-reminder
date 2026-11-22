@@ -689,6 +689,42 @@ describe('un-reminder-worker', () => {
     expect(((await res.json()) as SpendCapBody).capScope).toBe(spendWire.capScopes.user)
   })
 
+  it('returns 402 when a spend counter holds a non-numeric value', async () => {
+    const e = testEnv()
+    await e.UR_SPEND.put(dailySpendKey(), 'NaN')
+
+    const res = await postBatch(e, TOKEN_A)
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ capType: spendWire.capTypes.daily, capScope: spendWire.capScopes.global })
+    expect(fetchCallIndex).toBe(0)
+  })
+
+  it('leaves the spend counters untouched when upstream reports non-numeric usage', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
+    try {
+      const e = testEnv()
+      enqueueResponse(
+        200,
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify([{ text: 'Go stretch!', shape: 'TERSE' }]) } }],
+          usage: { prompt_tokens: { cached: 100 }, completion_tokens: 50 },
+        }),
+        { 'Content-Type': 'application/json' },
+      )
+      expect((await postBatch(e, TOKEN_A)).status).toBe(200)
+      expect(await e.UR_SPEND.get(dailySpendKey(TOKEN_A))).toBeNull()
+      expect(await e.UR_SPEND.get(dailySpendKey())).toBeNull()
+      expect(sentryCapture).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({ tags: { component: 'generate-batch', failure: 'add-spend' } }),
+      )
+    } finally {
+      error.mockRestore()
+      sentryCapture.mockRestore()
+    }
+  })
+
   it('lets a token with a raised cap override past the per-user default', async () => {
     const e = testEnv()
     await seedToken(TOKEN_A, 'alex', true, true, { dailyCapCents: 40 })

@@ -57,5 +57,7 @@ async function putSpend(kv: KVNamespace, tokenId: string | undefined, dollars: n
  * Durable Objects would be needed for exact accounting.
  */
 export async function addSpend(kv: KVNamespace, dollars: number, tokenId: string): Promise<void> {
+  // Upstream usage fields are untyped JSON; a non-numeric one would persist "NaN" into every counter.
+  if (!Number.isFinite(dollars)) throw new Error(`addSpend: non-finite amount ${dollars}`)
   await Promise.all([putSpend(kv, tokenId, dollars), putSpend(kv, undefined, dollars)])
 }
