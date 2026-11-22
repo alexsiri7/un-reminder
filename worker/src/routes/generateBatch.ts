@@ -80,20 +80,25 @@ const isActivityMode = (value: unknown): value is ActivityMode =>
 /**
  * The only link a variant may carry is the YouTube search the prompt asks for: the app opens
  * it in one tap, so any other URL the model returns is a phishing surface, not a feature.
+ * Returns the link rebuilt from its search term, or null when [value] is not that link: the
+ * app re-checks stored links with a stricter parser, so the worker stores only the canonical
+ * form, never the model's own spelling of it.
  */
-export function isYouTubeSearchUrl(value: string): boolean {
+export function youTubeSearchUrl(value: string): string | null {
   let url: URL
   try {
     url = new URL(value)
   } catch {
-    return false
+    return null
   }
-  return url.protocol === 'https:' &&
+  const query = url.searchParams.get('search_query') ?? ''
+  const isSearch = url.protocol === 'https:' &&
     url.host === 'www.youtube.com' &&
     url.username === '' &&
     url.password === '' &&
     url.pathname === '/results' &&
-    (url.searchParams.get('search_query') ?? '').trim() !== ''
+    query.trim() !== ''
+  return isSearch ? `https://www.youtube.com/results?${new URLSearchParams({ search_query: query })}` : null
 }
 
 /**
@@ -122,12 +127,15 @@ export function validateVariants(
       stats.droppedForMode++
       continue
     }
+    let searchUrl: string | undefined
     if (actionUrl !== undefined) {
-      if (typeof actionUrl !== 'string' || !isYouTubeSearchUrl(actionUrl)) return null
+      const canonical = typeof actionUrl === 'string' ? youTubeSearchUrl(actionUrl) : null
+      if (canonical === null) return null
+      searchUrl = canonical
     }
     // An invented tag drops out rather than failing the batch — the app rotates when it is absent.
     const tag = typeof spriteTag === 'string' && allowedSpriteTags.has(spriteTag) ? spriteTag : undefined
-    result.push({ text, shape, modes: variantModes, actionUrl: typeof actionUrl === 'string' ? actionUrl : undefined, spriteTag: tag })
+    result.push({ text, shape, modes: variantModes, actionUrl: searchUrl, spriteTag: tag })
   }
   return result.length > 0 ? result : null
 }

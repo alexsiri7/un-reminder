@@ -74,6 +74,20 @@ describe('validateVariants', () => {
     }
   })
 
+  it('stores the canonical search URL, not the model\'s spelling of it', () => {
+    const spellings: Array<[string, string]> = [
+      ['https://www.youtube.com/results?search_query=C major scale', 'https://www.youtube.com/results?search_query=C+major+scale'],
+      ['HTTPS://WWW.YouTube.com/results?search_query=x', 'https://www.youtube.com/results?search_query=x'],
+      ['https://www.youtube.com:443/results?search_query=x', 'https://www.youtube.com/results?search_query=x'],
+      [' https://www.youtube.com/results?search_query=x', 'https://www.youtube.com/results?search_query=x'],
+      ['https://www.youtube.com/results?search_query=a|b{c}', 'https://www.youtube.com/results?search_query=a%7Cb%7Bc%7D'],
+      ['https://www.youtube.com/results?search_query=squat%20form&sp=EgIQAQ#top', 'https://www.youtube.com/results?search_query=squat+form'],
+    ]
+    for (const [actionUrl, stored] of spellings) {
+      expect(validateVariants([{ text: 'Do it', shape: 'TERSE', actionUrl }])![0].actionUrl, actionUrl).toBe(stored)
+    }
+  })
+
   it('returns null for empty array', () => {
     expect(validateVariants([])).toBeNull()
   })
