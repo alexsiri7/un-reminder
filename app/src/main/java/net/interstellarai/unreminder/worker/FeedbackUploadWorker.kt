@@ -67,7 +67,8 @@ class FeedbackUploadWorker @AssistedInject constructor(
                     ?.takeIf { it.exists() }
 
                 gitHubApiService.submit(title, body, screenshotFile)
-                discard(item)
+                feedbackRepository.deleteById(item.id)
+                screenshotFile?.delete()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -86,8 +87,9 @@ class FeedbackUploadWorker @AssistedInject constructor(
         return Result.success()
     }
 
-    // The screenshot is deleted only once its row is gone: a row that survives is submitted again,
-    // and it must still have its screenshot when it is.
+    // Runs inside the failure handler, so a failing row delete is logged rather than thrown. The
+    // screenshot is deleted only once its row is gone: a surviving row is read again by the next
+    // run, and it must still have its screenshot then.
     private suspend fun discard(item: PendingFeedbackEntity) {
         try {
             feedbackRepository.deleteById(item.id)

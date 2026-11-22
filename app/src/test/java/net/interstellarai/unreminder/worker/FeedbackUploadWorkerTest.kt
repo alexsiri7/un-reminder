@@ -126,7 +126,7 @@ class FeedbackUploadWorkerTest {
         assertTrue(screenshot.exists())
     }
 
-    @Test fun `doWork still succeeds and keeps the screenshot when discarding an uploaded row fails`() = runTest {
+    @Test fun `doWork fails and keeps the screenshot when deleting an uploaded row fails`() = runTest {
         val screenshot = tempFolder.newFile("screenshot.png")
         val item = PendingFeedbackEntity(
             id = 5L,
@@ -140,8 +140,7 @@ class FeedbackUploadWorkerTest {
 
         val result = worker.doWork()
 
-        assertEquals(Result.success(), result)
-        coVerify(exactly = 1) { mockRepository.deleteById(5L) }
+        assertEquals(Result.failure(), result)
         assertTrue(screenshot.exists())
     }
 
@@ -154,7 +153,7 @@ class FeedbackUploadWorkerTest {
             queuedAt = Instant.now()
         )
         coEvery { mockRepository.getPending() } returns listOf(item)
-        coEvery { mockGitHubApiService.submit(any(), any(), any()) } just Runs
+        coEvery { mockGitHubApiService.submit(any(), any(), any()) } throws RuntimeException("400 bad request")
         coEvery { mockRepository.deleteById(6L) } throws CancellationException("worker stopped")
 
         assertThrows(CancellationException::class.java) { runBlocking { worker.doWork() } }
