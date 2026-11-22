@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { AppEnv } from '../types'
 import { addSpend } from '../lib/spend'
+import { dataNotice, quote } from '../lib/promptData'
 import { callRequestyWithSchemaRetry, COST_PER_OUTPUT_TOKEN, COST_PER_INPUT_TOKEN } from '../lib/requesty'
 
 interface HabitFieldsRequest {
@@ -20,13 +21,14 @@ const LEVEL_LABELS = [
   'your practice',
 ]
 
-function buildPrompt(title: string, strict = false): string {
+export function buildPrompt(title: string, strict = false): string {
   const outputInstruction = strict
     ? `Output ONLY valid JSON with exactly the key descriptionLadder whose value is a JSON array of exactly 6 strings. No markdown, no commentary, no code blocks.`
     : `Output JSON with exactly the key "descriptionLadder" whose value is an array of exactly 6 strings. No markdown, no commentary.`
   return (
     `You are a habit description generator for a habit-tracker app.\n` +
-    `Habit title: "${title}"\n\n` +
+    dataNotice +
+    `Habit title: ${quote(title)}\n\n` +
     `Write exactly 6 short descriptions for this habit, one per dedication level (index 0–5):\n` +
     `  0 — just starting: a minimal, one-time or exploratory version (1 sentence)\n` +
     `  1 — unblocked: a low-effort, any-day version (1 sentence)\n` +
