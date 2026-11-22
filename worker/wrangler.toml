@@ -55,11 +55,12 @@ namespace_id = "1001"
   period = 60
 
 # POST /v1/register only, per client network: every attempt there can cost a Play Integrity
-# decode from the Cloud project's shared daily quota (README.md, "Rate limiting").
+# decode from the Cloud project's shared daily quota (README.md, "Rate limiting"). Two, because
+# the app's onboarding retries within seconds of a failed background registration.
 [[ratelimits]]
 name         = "REGISTER_LIMITER"
 namespace_id = "1002"
 
   [ratelimits.simple]
-  limit  = 1
+  limit  = 2
   period = 60
