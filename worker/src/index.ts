@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import type { Env } from './types'
 import { authMiddleware } from './middleware/auth'
 import { integrityMiddleware } from './middleware/integrity'
-import { rateLimitMiddleware } from './middleware/rateLimit'
+import { rateLimitMiddleware, tokenRateLimitMiddleware } from './middleware/rateLimit'
 import { spendGate } from './middleware/spendGate'
 import { healthHandler } from './routes/health'
 import { generateBatchHandler } from './routes/generateBatch'
@@ -19,9 +19,9 @@ app.get('/v1/health', healthHandler)
 app.use('/v1/register', rateLimitMiddleware)
 app.post('/v1/register', registerHandler)
 
-// Shared protection for all AI generation routes — applied in order: rate-limit → auth → integrity → spend gate
+// Shared protection for all AI generation routes — applied in order: network rate-limit → auth → token rate-limit → integrity → spend gate
 for (const path of ['/v1/generate/*', '/v1/habit-fields']) {
-  app.use(path, rateLimitMiddleware, authMiddleware, integrityMiddleware, spendGate)
+  app.use(path, rateLimitMiddleware, authMiddleware, tokenRateLimitMiddleware, integrityMiddleware, spendGate)
 }
 
 app.post('/v1/generate/batch', generateBatchHandler)
