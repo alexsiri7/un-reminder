@@ -16,9 +16,13 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Backup and device transfer are off: all data stays on the device and the
+         Worker token is a bearer credential usable from any device (#512). On API 31+
+         allowBackup="false" doesn't stop device transfer; dataExtractionRules does. -->
     <application
         android:name=".UnReminderApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
