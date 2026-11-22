@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/cloudflare'
 import type { MiddlewareHandler } from 'hono'
 import { SPEND_CAP_ERRORS, type AppEnv, type SpendCapResponse, type SpendCapScope, type SpendCapType } from '../types'
 import { getSpend } from '../lib/spend'
@@ -35,10 +36,13 @@ export const spendGate: MiddlewareHandler<AppEnv> = async (c, next) => {
     spend = { user, global }
   } catch (err) {
     // Fail open on KV error — soft cap is a best-effort guardrail per PRD.
-    // Log so the issue is detectable, but don't block requests during a KV blip.
+    // Report so the issue is detectable, but don't block requests during a KV blip.
     // A caller cannot induce this path: the keys read are built from the UTC date and a token
     // id that auth already matched against a stored record, never from request bytes.
     console.error('[spendGate] KV read failed, allowing request through:', err)
+    Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
+      tags: { component: 'spend-gate', failure: 'kv-read', token_id: id },
+    })
     await next()
     return
   }
