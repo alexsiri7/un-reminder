@@ -151,9 +151,10 @@ async function mockIntegrityDecode(body: unknown, overrides: Partial<TokenPayloa
 function testEnv() {
   return {
     ...env,
-    // Every request here comes from CLIENT_IP and this file sends more than 60 a minute;
-    // the limiter is Cloudflare's, not under test here.
+    // Every request here comes from CLIENT_IP and this file sends more than 60 a minute, and
+    // more than one registration; the limiters are Cloudflare's, not under test here.
     REQUEST_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
+    REGISTER_LIMITER: { limit: async () => ({ success: true }) } as RateLimit,
     UR_REQUESTY_KEY: 'test-requesty-key',
     UR_PLAY_INTEGRITY_SA_KEY: saKeyJson,
     UR_MODEL: 'vertex/gemini-3.8-flash',
@@ -1774,6 +1775,16 @@ describe('un-reminder-worker', () => {
       expect(res.status).toBe(429)
       expect(await res.json()).toEqual({ error: 'Rate limit exceeded' })
     })
+
+    it('refuses a network past REGISTER_LIMITER before any decode or mint', async () => {
+      const before = await tokenCount()
+      const res = await postRegister({ ...testEnv(), REGISTER_LIMITER: { limit: async () => ({ success: false }) } as RateLimit }, registerBody(), 'play-token')
+      expect(res.status).toBe(429)
+      expect(await res.json()).toEqual({ error: 'Rate limit exceeded' })
+      expect(fetchCallIndex).toBe(0)
+      expect(await tokenCount()).toBe(before)
+      expect(await env.UR_SPEND.get(registrationsKey())).toBeNull()
+    })
   })
 
   describe('REQUEST_LIMITER keys', () => {
@@ -1807,6 +1818,20 @@ describe('un-reminder-worker', () => {
       const res = await postHabitFields({ ...testEnv(), REQUEST_LIMITER: limiter }, TOKEN_A)
       expect(res.status).toBe(200)
       expect(keys).toEqual([`ip:${CLIENT_IP}`, `token:${parseTokenId(TOKEN_A)}`])
+    })
+
+    it('limits registration by network on REGISTER_LIMITER, which no generation route consults', async () => {
+      const register = recordingLimiter()
+      const body = registerBody()
+      await mockIntegrityDecode(body)
+      const res = await postRegister({ ...testEnv(), REGISTER_LIMITER: register.limiter }, body, 'play-token')
+      expect(res.status).toBe(200)
+      expect(register.keys).toEqual([`ip:${CLIENT_IP}`])
+
+      const untouched = recordingLimiter()
+      mockRequestySuccess({ descriptionLadder: Array(6).fill('A description.') })
+      expect((await postHabitFields({ ...testEnv(), REGISTER_LIMITER: untouched.limiter }, TOKEN_A)).status).toBe(200)
+      expect(untouched.keys).toEqual([])
     })
 
     it('refuses a token past its own limit from any address, before integrity or spend', async () => {

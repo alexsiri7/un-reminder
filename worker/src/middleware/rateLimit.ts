@@ -1,4 +1,4 @@
-import type { Context, MiddlewareHandler } from 'hono'
+import type { MiddlewareHandler } from 'hono'
 import type { AppEnv } from '../types'
 
 /**
@@ -13,7 +13,7 @@ export const rateLimitMiddleware: MiddlewareHandler<AppEnv> = async (c, next) =>
   if (ip === undefined) {
     return c.json({ error: 'Missing client address' }, 400)
   }
-  if (!(await withinLimit(c, `ip:${clientNetwork(ip)}`))) {
+  if (!(await withinLimit(c.env.REQUEST_LIMITER, `ip:${clientNetwork(ip)}`))) {
     return c.json({ error: 'Rate limit exceeded' }, 429)
   }
   await next()
@@ -24,14 +24,27 @@ export const rateLimitMiddleware: MiddlewareHandler<AppEnv> = async (c, next) =>
  * requests across addresses. Must run after authMiddleware, which publishes the identity.
  */
 export const tokenRateLimitMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!(await withinLimit(c, `token:${c.get('tokenIdentity').id}`))) {
+  if (!(await withinLimit(c.env.REQUEST_LIMITER, `token:${c.get('tokenIdentity').id}`))) {
     return c.json({ error: 'Rate limit exceeded' }, 429)
   }
   await next()
 }
 
-async function withinLimit(c: Context<AppEnv>, key: string): Promise<boolean> {
-  const { success } = await c.env.REQUEST_LIMITER.limit({ key })
+/**
+ * POST /v1/register has no bearer token, so each attempt can cost a Play Integrity decode from
+ * the quota the generation routes share; it gets a far tighter per-network limit than
+ * REQUEST_LIMITER. Must run after rateLimitMiddleware, which refuses a request without
+ * CF-Connecting-IP.
+ */
+export const registerRateLimitMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!(await withinLimit(c.env.REGISTER_LIMITER, `ip:${clientNetwork(c.req.header('CF-Connecting-IP')!)}`))) {
+    return c.json({ error: 'Rate limit exceeded' }, 429)
+  }
+  await next()
+}
+
+async function withinLimit(limiter: RateLimit, key: string): Promise<boolean> {
+  const { success } = await limiter.limit({ key })
   return success
 }
 
