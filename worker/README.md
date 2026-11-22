@@ -121,7 +121,7 @@ per network (see "Rate limiting").
 | Header missing on a non-exempt token | `403 { "reason": "missing" }` — no Google call |
 | Google cannot decode the token (400) | `403 { "reason": "invalid" }` |
 | `requestDetails.requestHash` ≠ SHA-256 of the body received | `403 { "reason": "hash-mismatch" }` |
-| `requestDetails.timestampMillis` more than 10 minutes from now | `403 { "reason": "stale" }` |
+| `requestDetails.timestampMillis` more than 10 minutes ago, or more than a minute ahead of now | `403 { "reason": "stale" }` |
 | `appIntegrity.appRecognitionVerdict` ≠ `PLAY_RECOGNIZED` | `403 { "reason": "unrecognized-app" }` |
 | `accountDetails.appLicensingVerdict` ≠ `LICENSED` | `403 { "reason": "unlicensed" }` |
 | `deviceIntegrity.deviceRecognitionVerdict` — anything, including empty | **Logged only**, never blocks |

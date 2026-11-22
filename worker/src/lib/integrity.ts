@@ -4,6 +4,8 @@ import { serviceAccountAccessToken } from './googleAuth'
 export const INTEGRITY_HEADER = 'X-Play-Integrity-Token'
 export const PACKAGE_NAME = 'net.interstellarai.unreminder'
 export const MAX_TOKEN_AGE_MS = 10 * 60 * 1000
+/** Google stamps the token when the app requests it and the Worker decodes it at once, so a stamp from the future is only ever clock skew. */
+export const MAX_CLOCK_SKEW_MS = 60 * 1000
 
 const DECODE_URL = `https://playintegrity.googleapis.com/v1/${PACKAGE_NAME}:decodeIntegrityToken`
 const SCOPE = 'https://www.googleapis.com/auth/playintegrity'
@@ -96,7 +98,8 @@ export function evaluateVerdict(
   const details = payload.requestDetails ?? {}
   if (details.requestHash !== expected.requestHash) return 'hash-mismatch'
   const issued = Number(details.timestampMillis)
-  if (!Number.isFinite(issued) || Math.abs(expected.nowMillis - issued) > MAX_TOKEN_AGE_MS) return 'stale'
+  const age = expected.nowMillis - issued
+  if (!Number.isFinite(issued) || age > MAX_TOKEN_AGE_MS || age < -MAX_CLOCK_SKEW_MS) return 'stale'
   if (payload.appIntegrity?.appRecognitionVerdict !== 'PLAY_RECOGNIZED') return 'unrecognized-app'
   if (payload.accountDetails?.appLicensingVerdict !== 'LICENSED') return 'unlicensed'
   return null

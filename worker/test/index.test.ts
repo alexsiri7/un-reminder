@@ -1677,6 +1677,17 @@ describe('un-reminder-worker', () => {
       expect(await tokenCount()).toBe(before)
     })
 
+    it('returns 403 stale for a token dated in the future and mints nothing', async () => {
+      const before = await tokenCount()
+      const body = registerBody()
+      const requestHash = await sha256Hex(JSON.stringify(body))
+      await mockIntegrityDecode(body, { requestDetails: { requestHash, timestampMillis: String(Date.now() + 5 * 60 * 1000) } })
+      const res = await postRegister(testEnv(), body, 'play-token')
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: integrityWire.rejectedError, reason: 'stale' })
+      expect(await tokenCount()).toBe(before)
+    })
+
     it.each<[string, Partial<TokenPayload>, string]>([
       ['an unrecognised build', { appIntegrity: { appRecognitionVerdict: 'UNRECOGNIZED_VERSION' } }, 'unrecognized-app'],
       ['an unlicensed install', { accountDetails: { appLicensingVerdict: 'UNLICENSED' } }, 'unlicensed'],
