@@ -157,9 +157,6 @@ class GeofenceManagerTest {
     private fun registrationFailures(): List<CapturedScope> =
         captured.filter { (message, _) -> message == "Geofence registration failed" }.map { it.second.record() }
 
-    private fun Breadcrumb.causeAndSets(): Triple<String?, String?, String?> =
-        Triple(getData("cause") as String?, getData("old_ids") as String?, getData("new_ids") as String?)
-
     @Test
     fun `currentLocationIds is empty on first construct with no prefs`() {
         val mgr = newManager()
@@ -214,28 +211,21 @@ class GeofenceManagerTest {
     fun `recordReconciliation swaps the whole set in one persisted step`() {
         val mgr = newManager()
         mgr.addLocationId(7L, LocationSetChangeCause.ENTER)
-        breadcrumbs.clear()
 
         mgr.recordReconciliation(mapOf(7L to false, 42L to true, 99L to true))
 
         assertEquals(setOf(42L, 99L), mgr.currentLocationIds.value)
         assertEquals(setOf(42L, 99L), newManager().currentLocationIds.value)
-        assertEquals(
-            listOf(Triple("reconcile", "[7]", "[42, 99]")),
-            breadcrumbs.filter { it.getData("cause") == "reconcile" }.map { it.causeAndSets() }
-        )
     }
 
     @Test
-    fun `recordReconciliation on the set already held leaves no breadcrumb but still refreshes the checks`() {
+    fun `recordReconciliation on the set already held still refreshes the checks`() {
         val mgr = newManager()
         mgr.addLocationId(7L, LocationSetChangeCause.ENTER)
-        breadcrumbs.clear()
 
         mgr.recordReconciliation(mapOf(7L to true))
 
         assertEquals(setOf(7L), mgr.currentLocationIds.value)
-        assertTrue(breadcrumbs.isEmpty())
         assertEquals(LocationSetChangeCause.RECONCILE, mgr.locationChecks.value.getValue(7L).via)
     }
 
@@ -344,7 +334,7 @@ class GeofenceManagerTest {
     }
 
     @Test
-    fun `every currentLocationIds mutation leaves a breadcrumb naming its cause`() = runTest {
+    fun `no currentLocationIds mutation reaches Sentry`() = runTest {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putStringSet(KEY_LOCATION_IDS, setOf("7"))
@@ -352,21 +342,12 @@ class GeofenceManagerTest {
 
         val mgr = newManager()
         mgr.addLocationId(42L, LocationSetChangeCause.ENTER)
-        mgr.addLocationId(42L, LocationSetChangeCause.ENTER)
         mgr.removeLocationId(7L, LocationSetChangeCause.EXIT)
-        mgr.removeLocationId(7L, LocationSetChangeCause.EXIT)
-        mgr.removeGeofence(42L, "Home")
+        mgr.recordReconciliation(mapOf(42L to false, 9L to true))
+        mgr.removeGeofence(9L)
 
-        assertEquals(
-            listOf(
-                Triple("restore", "[]", "[7]"),
-                Triple("enter", "[7]", "[7, 42]"),
-                Triple("exit", "[7, 42]", "[42]"),
-                Triple("manual", "[42]", "[]"),
-            ),
-            breadcrumbs.map { it.causeAndSets() }
-        )
-        assertTrue(breadcrumbs.all { it.category == "geofence" })
+        assertTrue(breadcrumbs.isEmpty())
+        assertTrue(captured.isEmpty())
     }
 
     @Test
@@ -556,7 +537,7 @@ class GeofenceManagerTest {
         val failure = registrationFailures().single()
         assertEquals("geofence", failure.tags["component"])
         assertEquals("5", failure.extras["location_id"])
-        assertEquals("Cafe", failure.extras["location_name"])
+        assertFalse(failure.extras.containsKey("location_name"))
         assertEquals("GEOFENCE_NOT_AVAILABLE(1000)", failure.extras["status"])
         assertTrue(captured.none { (message, _) -> message == "Geofence registration summary" })
     }
@@ -600,7 +581,7 @@ class GeofenceManagerTest {
         val mgr = newManager()
         mgr.addLocationId(42L, LocationSetChangeCause.ENTER)
 
-        val job = launch { mgr.removeGeofence(42L, "Home") }
+        val job = launch { mgr.removeGeofence(42L) }
         runCurrent()
 
         assertEquals(setOf(42L), mgr.currentLocationIds.value)
@@ -619,12 +600,12 @@ class GeofenceManagerTest {
         val mgr = newManager()
         mgr.addLocationId(42L, LocationSetChangeCause.ENTER)
 
-        mgr.removeGeofence(42L, "Home")
+        mgr.removeGeofence(42L)
 
         val failure = captured.single { (message, _) -> message == "Geofence removal failed" }.second.record()
         assertEquals("geofence", failure.tags["component"])
         assertEquals("42", failure.extras["location_id"])
-        assertEquals("Home", failure.extras["location_name"])
+        assertFalse(failure.extras.containsKey("location_name"))
         assertEquals("GEOFENCE_NOT_AVAILABLE(1000)", failure.extras["status"])
         assertEquals(emptySet<Long>(), mgr.currentLocationIds.value)
     }
@@ -636,7 +617,7 @@ class GeofenceManagerTest {
         val mgr = newManager()
         mgr.addLocationId(42L, LocationSetChangeCause.ENTER)
 
-        mgr.removeGeofence(42L, "Home")
+        mgr.removeGeofence(42L)
 
         val failure = captured.single { (message, _) -> message == "Geofence removal failed" }.second.record()
         assertEquals("TIMEOUT", failure.extras["status"])
@@ -650,7 +631,7 @@ class GeofenceManagerTest {
         val mgr = newManager()
         mgr.addLocationId(42L, LocationSetChangeCause.ENTER)
 
-        val job = launch { mgr.removeGeofence(42L, "Home") }
+        val job = launch { mgr.removeGeofence(42L) }
         runCurrent()
         job.cancelAndJoin()
 
@@ -780,7 +761,7 @@ class GeofenceManagerTest {
     }
 
     @Test
-    fun `no geofence telemetry carries coordinates`() = runTest {
+    fun `no geofence telemetry carries coordinates or location names`() = runTest {
         grantLocationPermissions()
         coEvery { locationRepository.getAllList() } returns listOf(
             LocationEntity(id = 1, name = "Home", lat = 51.5074, lng = -0.1278, radiusM = 40f),
@@ -793,7 +774,7 @@ class GeofenceManagerTest {
         val mgr = newManager()
         mgr.registerAllFromDb()
         mgr.addLocationId(1L, LocationSetChangeCause.ENTER)
-        mgr.removeGeofence(1L, "Home")
+        mgr.removeGeofence(1L)
 
         val payloadStrings = messages().flatMap { (message, scope) ->
             listOf(message) + scope.tags.entries.map { "${it.key}=${it.value}" } +
@@ -806,9 +787,9 @@ class GeofenceManagerTest {
         assertTrue(messages().isNotEmpty())
         assertTrue(breadcrumbs.isNotEmpty())
         assertTrue(payloadStrings.size > 10)
-        for (coordinate in listOf("51.5074", "0.1278", "48.8566", "2.3522")) {
-            val leaked = payloadStrings.filter { it.contains(coordinate) }
-            assertTrue("coordinate $coordinate leaked in $leaked", leaked.isEmpty())
+        for (secret in listOf("51.5074", "0.1278", "48.8566", "2.3522", "Home", "Gym")) {
+            val leaked = payloadStrings.filter { it.contains(secret) }
+            assertTrue("$secret leaked in $leaked", leaked.isEmpty())
         }
     }
 
@@ -826,7 +807,7 @@ class GeofenceManagerTest {
     }
 
     @Test
-    fun `radius-raise telemetry carries only id, name and radii, never coordinates`() = runTest {
+    fun `radius-raise telemetry carries only id and radii, never coordinates or the name`() = runTest {
         val stored = LocationEntity(id = 3, name = "Home", lat = 51.5, lng = -0.1, radiusM = 40f)
         coEvery { locationRepository.getAllList() } returns listOf(stored)
 
@@ -836,7 +817,6 @@ class GeofenceManagerTest {
         assertEquals(
             mapOf(
                 "location_id" to "3",
-                "location_name" to "Home",
                 "old_radius_m" to "40.0",
                 "new_radius_m" to "100.0"
             ),

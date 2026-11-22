@@ -67,7 +67,7 @@ class LocationViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 locationRepository.delete(location)
-                geofenceManager.removeGeofence(location.id, location.name)
+                geofenceManager.removeGeofence(location.id)
                 geofenceManager.refreshRegistration()
             } catch (e: Exception) {
                 Log.e(TAG, "deleteLocation failed for id=${location.id}", e)
