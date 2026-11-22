@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/cloudflare'
 import type { MiddlewareHandler } from 'hono'
 import type { AppEnv } from '../types'
 import { verifyToken } from '../lib/tokens'
@@ -21,8 +20,5 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   c.set('tokenIdentity', identity)
-  Sentry.setTag('token_id', identity.id)
-  Sentry.setTag('token_label', identity.label)
-  console.log('[auth] authenticated', { id: identity.id, label: identity.label })
   await next()
 }
