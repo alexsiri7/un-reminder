@@ -54,6 +54,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.time.Clock
 import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -557,6 +558,7 @@ class LocationReconcilerTest {
             triggerRepository,
             geofenceManager,
             mockk(),
+            Clock.systemDefaultZone(),
         )
         // Detached from the test scheduler so the stalled fix stays stalled in real time.
         CoroutineScope(Dispatchers.Unconfined).launch { newReconciler(geofenceManager).reconcile() }

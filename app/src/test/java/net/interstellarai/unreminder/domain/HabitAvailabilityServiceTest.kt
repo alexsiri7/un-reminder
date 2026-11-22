@@ -35,7 +35,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HabitAvailabilityServiceTest {
@@ -49,6 +51,9 @@ class HabitAvailabilityServiceTest {
     private val mockActivityRecognitionManager: ActivityRecognitionManager = mockk()
 
     private val currentLocationIdsFlow = MutableStateFlow<Set<Long>>(emptySet())
+
+    private val clock = Clock.fixed(Instant.parse("2026-11-18T09:30:00Z"), ZoneOffset.UTC)
+    private val nowMillis = clock.millis()
 
     private lateinit var service: HabitAvailabilityService
 
@@ -76,6 +81,7 @@ class HabitAvailabilityServiceTest {
             mockTriggerRepository,
             mockGeofenceManager,
             mockActivityRecognitionManager,
+            clock,
         )
     }
 
@@ -182,7 +188,7 @@ class HabitAvailabilityServiceTest {
     @Test
     fun `availability omits COOLDOWN when cooldownMinutes is 0 even after recent DISMISSED`() = runTest(testDispatcher) {
         val noCooldown = testHabit.copy(cooldownMinutes = 0)
-        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(any()) } returns Instant.now().toEpochMilli()
+        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(any()) } returns nowMillis
         val result = service.computeAvailability(noCooldown, emptySet(), emptySet())
         assertEquals(AvailabilityStatus.Available, result)
     }
@@ -190,7 +196,7 @@ class HabitAvailabilityServiceTest {
     @Test
     fun `availability includes COOLDOWN when last DISMISSED is within cooldown window`() = runTest(testDispatcher) {
         val cooldownHabit = testHabit.copy(cooldownMinutes = 60)
-        val tenMinAgo = Instant.now().toEpochMilli() - 10 * 60 * 1000L
+        val tenMinAgo = nowMillis - 10 * 60 * 1000L
         coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns tenMinAgo
         val result = service.computeAvailability(cooldownHabit, emptySet(), emptySet())
         val status = result as AvailabilityStatus.Unavailable
@@ -200,7 +206,7 @@ class HabitAvailabilityServiceTest {
     @Test
     fun `availability omits COOLDOWN when last DISMISSED is outside cooldown window`() = runTest(testDispatcher) {
         val cooldownHabit = testHabit.copy(cooldownMinutes = 60)
-        val twoHoursAgo = Instant.now().toEpochMilli() - 2 * 60 * 60 * 1000L
+        val twoHoursAgo = nowMillis - 2 * 60 * 60 * 1000L
         coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns twoHoursAgo
         val result = service.computeAvailability(cooldownHabit, emptySet(), emptySet())
         assertEquals(AvailabilityStatus.Available, result)
@@ -316,7 +322,7 @@ class HabitAvailabilityServiceTest {
         val cooldownHabit = testHabit.copy(cooldownMinutes = 60)
         givenNoLocationsOrWindows()
         lastTrigger(cooldownHabit.id, TriggerStatus.DISMISSED)
-        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns Instant.now().toEpochMilli()
+        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns nowMillis
 
         assertEquals(mapOf(1L to DisplayTier.RECENTLY_DISMISSED), service.computeDisplayTiers(listOf(cooldownHabit)))
     }
@@ -327,7 +333,7 @@ class HabitAvailabilityServiceTest {
             val cooldownHabit = testHabit.copy(cooldownMinutes = 60)
             givenNoLocationsOrWindows()
             lastTrigger(cooldownHabit.id, TriggerStatus.EXPIRED)
-            coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns Instant.now().toEpochMilli()
+            coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns nowMillis
 
             assertEquals(mapOf(1L to DisplayTier.RECENTLY_DISMISSED), service.computeDisplayTiers(listOf(cooldownHabit)))
         }
@@ -337,7 +343,7 @@ class HabitAvailabilityServiceTest {
         val cooldownHabit = testHabit.copy(cooldownMinutes = 60)
         givenNoLocationsOrWindows()
         lastTrigger(cooldownHabit.id, TriggerStatus.LATER)
-        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns Instant.now().toEpochMilli()
+        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns nowMillis
 
         assertEquals(mapOf(1L to DisplayTier.PACED), service.computeDisplayTiers(listOf(cooldownHabit)))
     }
@@ -347,7 +353,7 @@ class HabitAvailabilityServiceTest {
         val cooldownHabit = testHabit.copy(cooldownMinutes = 60)
         givenNoLocationsOrWindows()
         lastTrigger(cooldownHabit.id, TriggerStatus.OPENED)
-        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns Instant.now().toEpochMilli()
+        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(cooldownHabit.id) } returns nowMillis
 
         assertEquals(mapOf(1L to DisplayTier.PACED), service.computeDisplayTiers(listOf(cooldownHabit)))
     }
@@ -382,7 +388,7 @@ class HabitAvailabilityServiceTest {
         coEvery { mockHabitRepository.getLocationIds(4L) } returns listOf(10L)
         coEvery { mockHabitRepository.getWindowIds(any()) } returns emptyList()
         coEvery { mockHabitRepository.getWindowIds(3L) } returns listOf(20L)
-        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(1L) } returns Instant.now().toEpochMilli()
+        coEvery { mockTriggerRepository.getLastFiredOrDismissedForHabit(1L) } returns nowMillis
         coEvery { mockTriggerRepository.countDailyCompletionsSince(2L, any()) } returns 1
         coEvery { mockTriggerRepository.countCompletedSince(5L, any()) } returns 1
         currentLocationIdsFlow.value = setOf(99L)
