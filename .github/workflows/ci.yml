@@ -262,6 +262,12 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true'
         run: npm ci
 
+      # Production dependencies only: dev tooling never ships in the Worker, and its
+      # current advisories need a breaking test-pool upgrade (Dependabot raises those).
+      - name: Audit production dependencies
+        if: needs.changes.outputs.docs_only != 'true'
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Type-check
         if: needs.changes.outputs.docs_only != 'true'
         run: npm run typecheck
