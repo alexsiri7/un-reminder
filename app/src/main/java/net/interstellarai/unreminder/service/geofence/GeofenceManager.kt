@@ -230,15 +230,10 @@ class GeofenceManager @Inject constructor(
     // would not survive the round trip unchanged.
     private fun checkedNow(): Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 
+    // Stays in logcat, never Sentry: a timestamped record of which saved places the user
+    // entered and left is location data, which the privacy policy keeps on the device.
     private fun recordLocationSetChange(old: Set<Long>, new: Set<Long>, cause: LocationSetChangeCause) {
-        Sentry.addBreadcrumb(Breadcrumb().apply {
-            category = "geofence"
-            message = "currentLocationIds changed"
-            level = SentryLevel.INFO
-            setData("cause", cause.name.lowercase())
-            setData("old_ids", old.sorted().toString())
-            setData("new_ids", new.sorted().toString())
-        })
+        Log.d(TAG, "currentLocationIds changed: cause=${cause.name.lowercase()} old=${old.sorted()} new=${new.sorted()}")
     }
 
     fun addLocationId(id: Long, cause: LocationSetChangeCause) =
@@ -249,7 +244,7 @@ class GeofenceManager @Inject constructor(
 
     // A repeated ENTER, or an EXIT for a location already believed outside, leaves the set
     // alone but still establishes that location's answer, so the check is stamped either way
-    // and only the breadcrumb is gated on the set actually changing.
+    // and only the log line is gated on the set actually changing.
     private fun recordTransition(id: Long, inside: Boolean, cause: LocationSetChangeCause) =
         synchronized(locationIdLock) {
             val current = _currentLocationIds.value
@@ -294,7 +289,7 @@ class GeofenceManager @Inject constructor(
         }
         when (outcome) {
             GeofenceRegistration.Registered -> Log.d(TAG, "Geofence registered: id=$id name=$name")
-            else -> reportRegistrationFailure(id, name, outcome)
+            else -> reportRegistrationFailure(id, outcome)
         }
         return outcome
     }
@@ -326,12 +321,11 @@ class GeofenceManager @Inject constructor(
         }
     }
 
-    private fun reportRegistrationFailure(id: Long, name: String, outcome: GeofenceRegistration) {
+    private fun reportRegistrationFailure(id: Long, outcome: GeofenceRegistration) {
         Log.e(TAG, "Geofence registration failed: id=$id status=${outcome.statusLabel}")
         Sentry.captureMessage("Geofence registration failed") { scope ->
             scope.setTag("component", "geofence")
             scope.setExtra("location_id", id.toString())
-            scope.setExtra("location_name", name)
             scope.setExtra("status", outcome.statusLabel)
             scope.level = SentryLevel.WARNING
         }
@@ -343,7 +337,7 @@ class GeofenceManager @Inject constructor(
      * The id is dropped from the set either way: its location is already gone, Android may
      * not deliver an EXIT for a fence it no longer knows, and nothing else would ever clear it.
      */
-    suspend fun removeGeofence(id: Long, name: String) {
+    suspend fun removeGeofence(id: Long) {
         val outcome = try {
             val task = geofencingClient.removeGeofences(listOf(id.toString()))
             withTimeoutOrNull(PLAY_SERVICES_TIMEOUT_MS) { task.await(); GeofenceRemoval.Removed }
@@ -355,16 +349,15 @@ class GeofenceManager @Inject constructor(
         } catch (e: Exception) {
             GeofenceRemoval.Failed(e)
         }
-        if (outcome != GeofenceRemoval.Removed) reportRemovalFailure(id, name, outcome)
+        if (outcome != GeofenceRemoval.Removed) reportRemovalFailure(id, outcome)
         removeLocationId(id, LocationSetChangeCause.MANUAL)
     }
 
-    private fun reportRemovalFailure(id: Long, name: String, outcome: GeofenceRemoval) {
+    private fun reportRemovalFailure(id: Long, outcome: GeofenceRemoval) {
         Log.e(TAG, "Geofence removal failed: id=$id status=${outcome.statusLabel}")
         Sentry.captureMessage("Geofence removal failed") { scope ->
             scope.setTag("component", "geofence")
             scope.setExtra("location_id", id.toString())
-            scope.setExtra("location_name", name)
             scope.setExtra("status", outcome.statusLabel)
             scope.level = SentryLevel.WARNING
         }
@@ -474,7 +467,6 @@ class GeofenceManager @Inject constructor(
             message = "Geofence radius raised to minimum"
             level = SentryLevel.INFO
             setData("location_id", loc.id.toString())
-            setData("location_name", loc.name)
             setData("old_radius_m", loc.radiusM.toString())
             setData("new_radius_m", MIN_RADIUS_M.toString())
         })

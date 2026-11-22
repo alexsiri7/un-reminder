@@ -21,7 +21,6 @@ import io.sentry.ScopeCallback
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import io.sentry.protocol.SentryId
-import kotlinx.coroutines.flow.MutableStateFlow
 import net.interstellarai.unreminder.widget.WidgetRefresher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,7 +35,6 @@ class GeofenceBroadcastReceiverTest {
     private val event: GeofencingEvent = mockk()
     private val geofenceManager: GeofenceManager = mockk(relaxUnitFun = true)
     private val widgetRefresher: WidgetRefresher = mockk(relaxUnitFun = true)
-    private val currentLocationIds = MutableStateFlow<Set<Long>>(emptySet())
     private val breadcrumbs = mutableListOf<Breadcrumb>()
 
     private val receiver = GeofenceBroadcastReceiver().apply {
@@ -52,7 +50,6 @@ class GeofenceBroadcastReceiverTest {
         val application = mockk<Application>(moreInterfaces = arrayOf(GeneratedComponentManager::class))
         every { (application as GeneratedComponentManager<*>).generatedComponent() } returns injector
         every { context.applicationContext } returns application
-        every { geofenceManager.currentLocationIds } returns currentLocationIds
 
         mockkStatic(GeofencingEvent::class)
         every { GeofencingEvent.fromIntent(intent) } returns event
@@ -107,36 +104,16 @@ class GeofenceBroadcastReceiverTest {
     }
 
     @Test
-    fun `every transition is reported with its type, location ids and resulting set size`() {
-        currentLocationIds.value = setOf(5L, 6L, 9L)
+    fun `no transition reaches Sentry`() {
         givenTransition(Geofence.GEOFENCE_TRANSITION_ENTER, "5", "6")
-
         receiver.onReceive(context, intent)
-
-        val crumb = breadcrumbs.single()
-        assertEquals("geofence", crumb.category)
-        assertEquals("Geofence transition", crumb.message)
-        assertEquals(SentryLevel.INFO, crumb.level)
-        assertEquals(
-            mapOf(
-                "transition" to "ENTER",
-                "location_ids" to "[5, 6]",
-                "resulting_set_size" to "3",
-            ),
-            crumb.data
-        )
-    }
-
-    @Test
-    fun `an event with no triggering geofences is still reported`() {
-        every { event.geofenceTransition } returns Geofence.GEOFENCE_TRANSITION_EXIT
+        givenTransition(Geofence.GEOFENCE_TRANSITION_EXIT, "5")
+        receiver.onReceive(context, intent)
         every { event.triggeringGeofences } returns null
-
         receiver.onReceive(context, intent)
 
-        assertEquals("Geofence transition", breadcrumbs.single().message)
+        assertTrue(breadcrumbs.isEmpty())
         verify(exactly = 0) { Sentry.captureMessage(any(), any<ScopeCallback>()) }
-        verify(exactly = 0) { widgetRefresher.refresh() }
     }
 
     @Test

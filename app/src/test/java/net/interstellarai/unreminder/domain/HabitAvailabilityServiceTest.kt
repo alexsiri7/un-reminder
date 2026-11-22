@@ -14,11 +14,10 @@ import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.geofence.GeofenceManager
 import io.mockk.coEvery
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
-import io.mockk.runs
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import io.sentry.Breadcrumb
 import io.sentry.Sentry
 import kotlinx.coroutines.Dispatchers
@@ -119,19 +118,14 @@ class HabitAvailabilityServiceTest {
     }
 
     @Test
-    fun `location denials leave a sampled breadcrumb with the habit id and current set`() = runTest(testDispatcher) {
+    fun `location denials send nothing to Sentry`() = runTest(testDispatcher) {
         mockkStatic(Sentry::class)
         try {
-            val breadcrumbs = mutableListOf<Breadcrumb>()
-            every { Sentry.addBreadcrumb(capture(breadcrumbs)) } just runs
             currentLocationIdsFlow.value = setOf(99L)
 
             repeat(21) { service.computeAvailability(testHabit, setOf(1L, 2L), emptySet()) }
 
-            assertEquals(2, breadcrumbs.size)
-            assertTrue(breadcrumbs.all { it.category == "geofence" })
-            assertEquals("1", breadcrumbs.first().getData("habit_id"))
-            assertEquals("[99]", breadcrumbs.first().getData("current_ids"))
+            verify(exactly = 0) { Sentry.addBreadcrumb(any<Breadcrumb>()) }
         } finally {
             unmockkStatic(Sentry::class)
         }

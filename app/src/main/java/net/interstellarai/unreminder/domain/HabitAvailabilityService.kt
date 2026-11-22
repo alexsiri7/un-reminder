@@ -1,9 +1,6 @@
 package net.interstellarai.unreminder.domain
 
 import android.util.Log
-import io.sentry.Breadcrumb
-import io.sentry.Sentry
-import io.sentry.SentryLevel
 import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
@@ -13,7 +10,6 @@ import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.geofence.GeofenceManager
 import java.time.Clock
 import java.time.ZonedDateTime
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,13 +44,7 @@ class HabitAvailabilityService @Inject constructor(
 ) {
     companion object {
         private const val TAG = "HabitAvailabilityService"
-
-        // Availability is recomputed on every menu render and widget refresh; recording
-        // each location denial would push everything else out of the breadcrumb ring.
-        private const val LOCATION_DENIAL_SAMPLE_EVERY = 20L
     }
-
-    private val locationDenials = AtomicLong()
 
     /**
      * Computes the current availability status for an existing habit, checking each
@@ -146,21 +136,6 @@ class HabitAvailabilityService @Inject constructor(
             completedTodayCount = triggerRepository.countCompletedSince(habit.id, startOfDayMillis),
             dailyCompletionCount = triggerRepository.countDailyCompletionsSince(habit.id, startOfDayMillis),
         )
-        val status = HabitEligibility.evaluate(habit, facts, now)
-        if (status is AvailabilityStatus.Unavailable && UnavailableReason.LOCATION in status.reasons) {
-            recordLocationDenial(habit.id, facts.currentLocationIds)
-        }
-        return status
-    }
-
-    private fun recordLocationDenial(habitId: Long, currentIds: Set<Long>) {
-        if (locationDenials.getAndIncrement() % LOCATION_DENIAL_SAMPLE_EVERY != 0L) return
-        Sentry.addBreadcrumb(Breadcrumb().apply {
-            category = "geofence"
-            message = "Habit unavailable: not at a required location"
-            level = SentryLevel.INFO
-            setData("habit_id", habitId.toString())
-            setData("current_ids", currentIds.sorted().toString())
-        })
+        return HabitEligibility.evaluate(habit, facts, now)
     }
 }
