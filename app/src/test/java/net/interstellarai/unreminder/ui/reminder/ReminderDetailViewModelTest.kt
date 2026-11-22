@@ -191,6 +191,15 @@ class ReminderDetailViewModelTest {
     }
 
     @Test
+    fun `init hides an https action_url that is not a YouTube search`() = runTest {
+        coEvery { triggerRepository.getById(42L) } returns makeTrigger(actionUrl = "https://evil.example/results?search_query=scale")
+        coEvery { habitRepository.getByIdOnce(1L) } returns makeHabit()
+        viewModel.init(42L)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.videoUrl)
+    }
+
+    @Test
     fun `init records no completion on a trigger that is not live`() = runTest {
         coEvery { triggerRepository.getById(42L) } returns makeTrigger()
         coEvery { habitRepository.getByIdOnce(1L) } returns makeHabit()

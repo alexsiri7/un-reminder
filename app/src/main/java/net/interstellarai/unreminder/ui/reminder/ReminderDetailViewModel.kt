@@ -19,6 +19,7 @@ import net.interstellarai.unreminder.data.repository.VariationRepository
 import net.interstellarai.unreminder.di.IoDispatcher
 import net.interstellarai.unreminder.domain.model.TriggerStatus
 import net.interstellarai.unreminder.domain.model.VariantTreatment
+import net.interstellarai.unreminder.domain.model.isYouTubeSearchUrl
 import net.interstellarai.unreminder.service.notification.NotificationHelper
 import net.interstellarai.unreminder.service.notification.SpriteResolver
 import net.interstellarai.unreminder.service.trigger.DismissalTracker
@@ -180,7 +181,7 @@ class ReminderDetailViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(isDone = true)
     }
 
-    private fun videoUrlOf(actionUrl: String?): String? = actionUrl?.takeIf { it.startsWith("https://") }
+    private fun videoUrlOf(actionUrl: String?): String? = actionUrl?.takeIf(::isYouTubeSearchUrl)
 
     companion object {
         const val SOURCE_DETAIL = "detail"
