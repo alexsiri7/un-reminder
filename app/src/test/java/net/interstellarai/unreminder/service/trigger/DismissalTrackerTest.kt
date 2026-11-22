@@ -11,13 +11,17 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 class DismissalTrackerTest {
 
     private lateinit var triggerRepository: TriggerRepository
     private lateinit var habitRepository: HabitRepository
     private lateinit var tracker: DismissalTracker
+    private val clock = Clock.fixed(Instant.parse("2026-11-18T09:30:00Z"), ZoneOffset.UTC)
 
     private val habitId = 5L
     private val triggerId = 42L
@@ -75,7 +79,7 @@ class DismissalTrackerTest {
     fun setup() {
         triggerRepository = mockk(relaxUnitFun = true)
         habitRepository = mockk(relaxUnitFun = true)
-        tracker = DismissalTracker(triggerRepository, habitRepository)
+        tracker = DismissalTracker(triggerRepository, habitRepository, clock)
     }
 
     @Test
@@ -340,6 +344,20 @@ class DismissalTrackerTest {
         tracker.onCompleted(triggerId)
 
         coVerify(exactly = 0) { habitRepository.update(any()) }
+    }
+
+    @Test
+    fun `onCompleted counts completions over the ladder's window for the habit's level`() = runTest {
+        val habitAtLevel3 = testHabit.copy(dedicationLevel = 3, autoAdjustLevel = true)
+        val fourteenDaysAgo = clock.instant().minus(Duration.ofDays(14)).toEpochMilli()
+        coEvery { triggerRepository.getById(triggerId) } returns makeTrigger(TriggerStatus.COMPLETED)
+        coEvery { habitRepository.getByIdOnce(habitId) } returns habitAtLevel3
+        coEvery { triggerRepository.getCompletionsSince(habitId, fourteenDaysAgo) } returns
+            List(10) { makeTrigger(TriggerStatus.COMPLETED, triggerId + it) }
+
+        tracker.onCompleted(triggerId)
+
+        coVerify { habitRepository.update(match { it.dedicationLevel == 4 }) }
     }
 
     @Test

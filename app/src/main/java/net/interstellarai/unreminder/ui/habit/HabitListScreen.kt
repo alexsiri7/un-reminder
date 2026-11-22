@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.domain.AvailabilityStatus
+import net.interstellarai.unreminder.domain.DedicationLadder
 import net.interstellarai.unreminder.domain.isDoableNow
 import net.interstellarai.unreminder.service.llm.AiStatus
 import net.interstellarai.unreminder.ui.theme.Dimens
@@ -280,7 +281,7 @@ private fun HabitRow(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f * alpha),
             )
             Spacer(Modifier.width(4.dp))
-            repeat(6) { i ->
+            repeat(DedicationLadder.LEVEL_COUNT) { i ->
                 Box(
                     modifier = Modifier
                         .size(6.dp)
@@ -290,7 +291,7 @@ private fun HabitRow(
                             CircleShape
                         )
                 )
-                if (i < 5) Spacer(Modifier.width(2.dp))
+                if (i < DedicationLadder.MAX_LEVEL) Spacer(Modifier.width(2.dp))
             }
         }
         Spacer(Modifier.width(Dimens.sm))

@@ -12,6 +12,7 @@ import net.interstellarai.unreminder.data.repository.LocationRepository
 import net.interstellarai.unreminder.data.repository.VariationRepository
 import net.interstellarai.unreminder.data.repository.WindowRepository
 import net.interstellarai.unreminder.domain.AvailabilityStatus
+import net.interstellarai.unreminder.domain.DedicationLadder
 import net.interstellarai.unreminder.domain.HabitAvailabilityService
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.ActivityState
@@ -45,7 +46,7 @@ import javax.inject.Inject
 
 data class HabitEditUiState(
     val name: String = "",
-    val descriptionLadder: List<String> = List(6) { "" },
+    val descriptionLadder: List<String> = List(DedicationLadder.LEVEL_COUNT) { "" },
     val dedicationLevel: Int = 2,
     val autoAdjustLevel: Boolean = true,
     val dailyLimit: Int = 1,
