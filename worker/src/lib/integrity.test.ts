@@ -129,6 +129,18 @@ describe('decodeIntegrityToken', () => {
     await expect(decodeIntegrityToken(keyJson, 'the-token', fetchImpl)).rejects.toMatchObject({ kind: 'unavailable' })
   })
 
+  it('reports a decode that never reaches Google as unavailable', async () => {
+    const fetchImpl = fetchQueue(exchangeOk, () => {
+      throw new TypeError('Network connection lost')
+    })
+
+    await expect(decodeIntegrityToken(keyJson, 'the-token', fetchImpl)).rejects.toMatchObject({
+      kind: 'unavailable',
+      message: 'Network connection lost',
+    })
+    expect(fetchImpl.mock.calls).toHaveLength(2)
+  })
+
   it('reports a refused token exchange as misconfigured and a failed one as unavailable', async () => {
     await expect(
       decodeIntegrityToken(keyJson, 'the-token', fetchQueue(() => new Response('invalid_grant', { status: 400 }))),

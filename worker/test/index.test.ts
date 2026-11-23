@@ -1345,6 +1345,44 @@ describe('un-reminder-worker', () => {
     expect(res.status).toBe(503)
   })
 
+  it('GET /v1/health returns 503 KV unavailable when spend cannot be read', async () => {
+    const get = vi.spyOn(env.UR_SPEND, 'get').mockRejectedValue(new Error('kv down'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const req = makeRequest('/v1/health')
+      const ctx = createExecutionContext()
+      const res = await app.fetch(req, testEnv(), ctx)
+      await waitOnExecutionContext(ctx)
+      expect(res.status).toBe(503)
+      expect(await res.json()).toEqual({ error: 'KV unavailable' })
+    } finally {
+      get.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  it.each([
+    ['UR_DAILY_CAP_CENTS', undefined],
+    ['UR_DAILY_CAP_CENTS', 'lots'],
+    ['UR_MONTHLY_CAP_CENTS', undefined],
+    ['UR_MONTHLY_CAP_CENTS', 'lots'],
+  ])('GET /v1/health returns 503 when %s is %s', async (name, value) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const get = vi.spyOn(env.UR_SPEND, 'get')
+    try {
+      const req = makeRequest('/v1/health')
+      const ctx = createExecutionContext()
+      const res = await app.fetch(req, { ...testEnv(), [name]: value }, ctx)
+      await waitOnExecutionContext(ctx)
+      expect(res.status).toBe(503)
+      expect(await res.json()).toEqual({ error: 'Service misconfigured' })
+      expect(get).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+      error.mockRestore()
+    }
+  })
+
   // ---- /v1/habit-fields tests ----
 
   it('returns 401 without Authorization on /v1/habit-fields', async () => {
@@ -1747,6 +1785,43 @@ describe('un-reminder-worker', () => {
       const res = await postRegister(e, registerBody('second'), 'play-token')
       expect(res.status).toBe(429)
       expect(fetchCallIndex).toBe(2)
+    })
+
+    it('concurrent registrations over a stale counter degrade softly instead of failing', async () => {
+      const body = registerBody('same')
+      const requestHash = await sha256Hex(JSON.stringify(body))
+      const payload: TokenPayload = {
+        requestDetails: { requestPackageName: 'net.interstellarai.unreminder', requestHash, timestampMillis: String(Date.now()) },
+        appIntegrity: { appRecognitionVerdict: 'PLAY_RECOGNIZED', packageName: 'net.interstellarai.unreminder', versionCode: '42' },
+        deviceIntegrity: { deviceRecognitionVerdict: ['MEETS_DEVICE_INTEGRITY'] },
+        accountDetails: { appLicensingVerdict: 'LICENSED' },
+      }
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+        if (url.includes('oauth2') || url.includes('token')) {
+          return Response.json({ access_token: 'ya29.test' })
+        }
+        if (url.includes('decodeIntegrityToken')) {
+          return Response.json({ tokenPayloadExternal: payload })
+        }
+        return new Response('No mock response queued', { status: 500 })
+      }) as typeof fetch
+
+      const e = { ...testEnv(), UR_MAX_REGISTRATIONS_PER_DAY: '1' }
+      const before = await tokenCount()
+
+      const [a, b] = await Promise.all([
+        postRegister(e, body, 'play-token'),
+        postRegister(e, body, 'play-token'),
+      ])
+
+      for (const res of [a, b]) {
+        expect([200, 429]).toContain(res.status)
+      }
+      const successes = [a, b].filter((res) => res.status === 200).length
+      expect(successes).toBeGreaterThanOrEqual(1)
+      // Documents the accepted overshoot from the non-atomic read-modify-write (registrations.ts:18-21).
+      expect((await tokenCount()) - before).toBe(successes)
     })
 
     it('fails closed when the registration counter cannot be read', async () => {
