@@ -164,4 +164,36 @@ class PlayIntegrityTokenProviderTest {
         assertEquals(IntegrityTokenResult.Unavailable(retryable = false, errorCode = null), provider().token("hash"))
         verify(exactly = 1) { Sentry.captureException(any<IllegalStateException>(), any<ScopeCallback>()) }
     }
+
+    @Test
+    fun `each Play Integrity error code maps to its retry class`() = runTest {
+        val cases = listOf(
+            StandardIntegrityErrorCode.TOO_MANY_REQUESTS to true,
+            StandardIntegrityErrorCode.CANNOT_BIND_TO_SERVICE to true,
+            StandardIntegrityErrorCode.GOOGLE_SERVER_UNAVAILABLE to true,
+            StandardIntegrityErrorCode.PLAY_STORE_VERSION_OUTDATED to true,
+            StandardIntegrityErrorCode.PLAY_SERVICES_VERSION_OUTDATED to true,
+            StandardIntegrityErrorCode.CLIENT_TRANSIENT_ERROR to true,
+            StandardIntegrityErrorCode.INTERNAL_ERROR to true,
+            StandardIntegrityErrorCode.API_NOT_AVAILABLE to false,
+            StandardIntegrityErrorCode.PLAY_STORE_NOT_FOUND to false,
+            StandardIntegrityErrorCode.APP_NOT_INSTALLED to false,
+            StandardIntegrityErrorCode.APP_UID_MISMATCH to false,
+            StandardIntegrityErrorCode.CLOUD_PROJECT_NUMBER_IS_INVALID to false,
+            StandardIntegrityErrorCode.REQUEST_HASH_TOO_LONG to false,
+        )
+
+        for ((code, expected) in cases) {
+            managerPrepares()
+            every { tokenProvider.request(any()) } returns Tasks.forException(integrityError(code))
+
+            val result = provider().token("hash")
+
+            assertEquals(
+                "code $code",
+                IntegrityTokenResult.Unavailable(retryable = expected, errorCode = code),
+                result,
+            )
+        }
+    }
 }
