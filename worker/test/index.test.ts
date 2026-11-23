@@ -188,9 +188,13 @@ describe('un-reminder-worker', () => {
     // Clean KV state between tests (best-effort: workerd WebSocket may have restarted, leaving KV already empty)
     try {
       const e = testEnv()
-      const keys = await e.UR_SPEND.list()
-      for (const key of keys.keys) {
+      const spendListing = await e.UR_SPEND.list()
+      for (const key of spendListing.keys) {
         await e.UR_SPEND.delete(key.name)
+      }
+      const tokenListing = await e.UR_TOKENS.list()
+      for (const key of tokenListing.keys) {
+        await e.UR_TOKENS.delete(key.name)
       }
     } catch {
       // Miniflare KV is in-memory; a workerd restart clears it automatically

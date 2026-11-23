@@ -26,17 +26,20 @@ describe('getSpend', () => {
 
   it('returns parsed values when KV has data', async () => {
     // Pins the literal `day:`/`month:` key format that operators list by prefix (worker/README.md).
-    const d = new Date()
-    const dayKey = `day:${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
-    const monthKey = `month:${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
-    const store = new Map([
-      [dayKey, '0.123456'],
-      [monthKey, '1.234567'],
-    ])
-    const kv = mockKV(store)
-    const result = await getSpend(kv)
-    expect(result.daily).toBeCloseTo(0.123456, 5)
-    expect(result.monthly).toBeCloseTo(1.234567, 5)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    try {
+      const store = new Map([
+        ['day:2026-09-15', '0.123456'],
+        ['month:2026-09', '1.234567'],
+      ])
+      const kv = mockKV(store)
+      const result = await getSpend(kv)
+      expect(result.daily).toBeCloseTo(0.123456, 5)
+      expect(result.monthly).toBeCloseTo(1.234567, 5)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reads one token\'s counters, not the Worker-wide ones', async () => {
