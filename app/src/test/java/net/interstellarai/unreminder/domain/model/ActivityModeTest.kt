@@ -15,4 +15,16 @@ class ActivityModeTest {
         val expected = listOf("WALKING", "SITTING", "TRANSPORT")
         assertEquals(expected, ActivityMode.entries.map { it.name })
     }
+
+    @Test
+    fun `modeOrSitting reads an observed mode as itself`() {
+        val resolution = ActivityResolution(ActivityState.Mode(ActivityMode.WALKING), null)
+        assertEquals(ActivityMode.WALKING, resolution.modeOrSitting)
+    }
+
+    @Test
+    fun `modeOrSitting reads cycling as sitting`() {
+        val resolution = ActivityResolution(ActivityState.Cycling, null)
+        assertEquals(ActivityMode.SITTING, resolution.modeOrSitting)
+    }
 }

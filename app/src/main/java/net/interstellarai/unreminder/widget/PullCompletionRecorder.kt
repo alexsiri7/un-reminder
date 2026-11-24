@@ -50,6 +50,7 @@ class PullCompletionRecorder @Inject constructor(
 
     companion object {
         const val SOURCE_WIDGET = "widget"
+        const val SOURCE_MENU = "menu"
         private const val TAG = "PullCompletionRecorder"
     }
 }
