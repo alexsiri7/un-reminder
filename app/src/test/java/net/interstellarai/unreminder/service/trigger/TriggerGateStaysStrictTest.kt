@@ -76,7 +76,6 @@ class TriggerGateStaysStrictTest {
         pipeline = TriggerPipeline(
             habitRepository = habitRepository,
             triggerRepository = triggerRepository,
-            locationRepository = mockk(),
             geofenceManager = geofenceManager,
             locationReconciler = mockk(relaxed = true),
             activityRecognitionManager = activityRecognitionManager,
