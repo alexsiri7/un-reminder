@@ -44,3 +44,10 @@ data class ActivityResolution(
     val observationAge: Duration?,
     val basis: ActivityBasis = if (observationAge == null) ActivityBasis.ASSUMED else ActivityBasis.OBSERVED,
 )
+
+/**
+ * The mode a pull surface (Now menu, widget, preview) offers content for. Cycling suppresses
+ * nothing on these surfaces, so it takes the same fallback as an unrecognised activity.
+ */
+val ActivityResolution.modeOrSitting: ActivityMode
+    get() = (state as? ActivityState.Mode)?.mode ?: ActivityMode.SITTING

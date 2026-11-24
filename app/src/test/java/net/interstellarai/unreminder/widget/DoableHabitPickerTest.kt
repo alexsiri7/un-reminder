@@ -8,54 +8,43 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import net.interstellarai.unreminder.data.db.HabitEntity
-import net.interstellarai.unreminder.data.db.VariationEntity
-import net.interstellarai.unreminder.data.repository.HabitLevelDescriptionRepository
 import net.interstellarai.unreminder.data.repository.HabitRepository
-import net.interstellarai.unreminder.data.repository.VariationRepository
-import net.interstellarai.unreminder.domain.DisplayTier
 import net.interstellarai.unreminder.domain.HabitAvailabilityService
+import net.interstellarai.unreminder.domain.HabitOffer
+import net.interstellarai.unreminder.domain.HabitOfferResolver
+import net.interstellarai.unreminder.domain.DisplayTier
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.ActivityResolution
 import net.interstellarai.unreminder.domain.model.ActivityState
 import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.notification.EmojiRotator
-import net.interstellarai.unreminder.domain.model.VariantShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import java.time.Instant
 
 class DoableHabitPickerTest {
 
     private val habitRepository: HabitRepository = mockk()
     private val availabilityService: HabitAvailabilityService = mockk()
-    private val levelDescriptionRepository: HabitLevelDescriptionRepository = mockk()
-    private val variationRepository: VariationRepository = mockk()
+    private val habitOfferResolver: HabitOfferResolver = mockk()
     private val activityRecognitionManager: ActivityRecognitionManager = mockk()
     private val picker = DoableHabitPicker(
         habitRepository,
         availabilityService,
-        levelDescriptionRepository,
-        variationRepository,
+        habitOfferResolver,
         EmojiRotator(),
         activityRecognitionManager,
     )
 
     @Before
     fun setup() {
-        coEvery { levelDescriptionRepository.getDescriptionForLevel(any(), any()) } returns null
-        coEvery { variationRepository.peekUnusedVariation(any(), any()) } returns null
+        coEvery { habitOfferResolver.offerFor(any(), any()) } returns HabitOffer(null, null, null)
         every { activityRecognitionManager.resolve() } returns
             ActivityResolution(ActivityState.Mode(ActivityMode.SITTING), null)
     }
 
     private fun habit(id: Long) = HabitEntity(id = id, name = "habit $id", dedicationLevel = 2)
-
-    private fun variation(id: Long, habitId: Long, spriteTag: String? = null) = VariationEntity(
-        id = id, habitId = habitId, text = "variant $id", promptFingerprint = "fp",
-        generatedAt = Instant.EPOCH, shape = VariantShape.STATEMENT, spriteTag = spriteTag,
-    )
 
     private fun givenHabits(habits: List<HabitEntity>, tiers: Map<Long, DisplayTier>) {
         every { habitRepository.getAll() } returns flowOf(habits)
@@ -99,9 +88,10 @@ class DoableHabitPickerTest {
     }
 
     @Test
-    fun `carries the habit name, a stable emoji and the peeked variant with its sprite tag`() = runTest {
+    fun `carries the habit name, a stable emoji and the offered variant with its sprite tag`() = runTest {
         givenHabits(listOf(habit(7L)), mapOf(7L to DisplayTier.DOABLE))
-        coEvery { variationRepository.peekUnusedVariation(7L, any()) } returns variation(70L, 7L, spriteTag = "chef_pan_flip")
+        coEvery { habitOfferResolver.offerFor(match { it.id == 7L }, any()) } returns
+            HabitOffer("variant 70", 70L, "chef_pan_flip")
 
         val first = picker.pick()
         val second = picker.pick()
@@ -121,32 +111,31 @@ class DoableHabitPickerTest {
     }
 
     @Test
-    fun `a refresh only peeks and never consumes or refills`() = runTest {
+    fun `a refresh only requests an offer and never completes it`() = runTest {
         givenHabits(listOf(habit(7L)), mapOf(7L to DisplayTier.DOABLE))
-        coEvery { variationRepository.peekUnusedVariation(7L, any()) } returns variation(70L, 7L)
+        coEvery { habitOfferResolver.offerFor(match { it.id == 7L }, any()) } returns HabitOffer(null, 70L, null)
 
         repeat(3) { picker.pick() }
 
-        coVerify(exactly = 3) { variationRepository.peekUnusedVariation(7L, any()) }
-        confirmVerified(variationRepository)
+        coVerify(exactly = 3) { habitOfferResolver.offerFor(match { it.id == 7L }, any()) }
+        confirmVerified(habitOfferResolver)
     }
 
     @Test
-    fun `an empty pool falls back to the level description with no variant or tag`() = runTest {
+    fun `the offer's text and variant pass through unchanged`() = runTest {
         givenHabits(listOf(habit(7L)), mapOf(7L to DisplayTier.DOABLE))
-        coEvery { levelDescriptionRepository.getDescriptionForLevel(7L, 2) } returns "five minutes"
+        coEvery { habitOfferResolver.offerFor(match { it.id == 7L }, any()) } returns HabitOffer("five minutes", null, null)
 
         val picked = picker.pick()!!
 
         assertEquals("five minutes", picked.text)
         assertNull(picked.variationId)
-        assertNull(picked.spriteTag)
     }
 
     @Test
-    fun `a blank level description leaves the text empty rather than hiding the habit`() = runTest {
+    fun `a null offer leaves the text empty rather than hiding the habit`() = runTest {
         givenHabits(listOf(habit(7L)), mapOf(7L to DisplayTier.DOABLE))
-        coEvery { levelDescriptionRepository.getDescriptionForLevel(7L, 2) } returns ""
+        coEvery { habitOfferResolver.offerFor(match { it.id == 7L }, any()) } returns HabitOffer(null, null, null)
 
         val picked = picker.pick()!!
 
@@ -165,10 +154,10 @@ class DoableHabitPickerTest {
     }
 
     @Test
-    fun `peeks the variant for the resolved mode, reading cycling as sitting`() = runTest {
+    fun `requests the offer for the resolved mode, reading cycling as sitting`() = runTest {
         givenHabits(listOf(habit(7L)), mapOf(7L to DisplayTier.DOABLE))
-        coEvery { variationRepository.peekUnusedVariation(7L, ActivityMode.WALKING) } returns variation(70L, 7L)
-        coEvery { variationRepository.peekUnusedVariation(7L, ActivityMode.SITTING) } returns variation(71L, 7L)
+        coEvery { habitOfferResolver.offerFor(match { it.id == 7L }, ActivityMode.WALKING) } returns HabitOffer(null, 70L, null)
+        coEvery { habitOfferResolver.offerFor(match { it.id == 7L }, ActivityMode.SITTING) } returns HabitOffer(null, 71L, null)
 
         every { activityRecognitionManager.resolve() } returns ActivityResolution(ActivityState.Mode(ActivityMode.WALKING), null)
         assertEquals(70L, picker.pick()!!.variationId)
