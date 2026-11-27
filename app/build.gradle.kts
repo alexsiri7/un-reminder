@@ -22,7 +22,7 @@ fun envOrDefault(name: String, default: String): String =
 
 android {
     namespace = "net.interstellarai.unreminder"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "net.interstellarai.unreminder"
