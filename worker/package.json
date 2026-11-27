@@ -11,7 +11,7 @@
     "tokens": "node scripts/tokens.mjs"
   },
   "dependencies": {
-    "@sentry/cloudflare": "^10.0",
+    "@sentry/cloudflare": "^10.78.0",
     "hono": "^4.13.23"
   },
   "devDependencies": {
