@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,6 @@ import net.interstellarai.unreminder.ui.theme.UnReminderShapes
 import net.interstellarai.unreminder.ui.theme.UnReminderTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // ─────────────────────────────────────────────────────────────────────────
 // Habit list — mirrors `components/home.jsx`:
@@ -185,7 +185,7 @@ internal fun HabitListContent(
 
 @Composable
 private fun HabitListHeader(today: LocalDate, onNavigateToFeedback: () -> Unit) {
-    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEE · MMM d", Locale.getDefault()))
+    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEE · MMM d", LocalConfiguration.current.locales[0]))
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(
