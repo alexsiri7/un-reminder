@@ -57,7 +57,7 @@ Paparazzi goldens live in `app/src/test/snapshots/images/` and are **CI-authorit
 - `ci.yml` — the unit-test step runs `./gradlew test :app:verifyPaparazziRelease`, so a golden diff fails it. On a pull request that failure then runs `recordPaparazziRelease`, commits the new PNGs to the PR branch as `chore: update Paparazzi snapshots`, and fails once more so the image diff is reviewed before a re-run. That message deliberately carries no CI-skip marker: a squash merge concatenates the PR's commit subjects into `main`'s commit message, where a marker would suppress CI and Release for the merge (#351). The push does not re-trigger CI anyway, because it is made with the default `GITHUB_TOKEN`.
 - `Generate Store Screenshots` (manual `workflow_dispatch`) — records on a runner, copies the renders into `store-listing/screenshots/`, and opens a PR with both.
 
-Snapshotted composables take every time, date and locale input as a parameter (`today`, `checkedAt`) and the screenshot test classes pin `Locale.US` and UTC, so a golden does not depend on the day or machine it was rendered on.
+Snapshotted composables take every time, date and locale input as a parameter (`today`, `checkedAt`) and the screenshot test classes pin `Locale.US` (as both the default and the device-configuration locale) and UTC, so a golden does not depend on the day or machine it was rendered on.
 
 ### Sentry telemetry contract
 
