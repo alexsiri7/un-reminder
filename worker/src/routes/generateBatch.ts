@@ -1,10 +1,10 @@
 import type { Context } from 'hono'
 import type { ActivityMode, AppEnv, GenerateBatchRequest, GenerateBatchResponse, NotificationVariant, SpriteOption, VariantShape } from '../types'
 import { ACTIVITY_MODES, VARIANT_SHAPES } from '../types'
-import { recordSpend } from '../lib/spend'
+import { chargeUsage } from '../lib/spend'
 import { dataNotice, quote } from '../lib/promptData'
 import { readGenerationVersion } from '../lib/generationVersion'
-import { callRequestyWithSchemaRetry, COST_PER_OUTPUT_TOKEN, COST_PER_INPUT_TOKEN, REASONING_TOKEN_BUDGET } from '../lib/requesty'
+import { callRequestyWithSchemaRetry, REASONING_TOKEN_BUDGET } from '../lib/requesty'
 
 const shapeGuide =
   `- QUESTION: asks the user something\n` +
@@ -210,9 +210,9 @@ export async function generateBatchHandler(c: Context<AppEnv>): Promise<Response
     })
   }
 
-  const spendDollars =
-    result.outputTokens * COST_PER_OUTPUT_TOKEN + result.inputTokens * COST_PER_INPUT_TOKEN
-  c.executionCtx.waitUntil(recordSpend(c.env.UR_SPEND, spendDollars, c.get('tokenIdentity').id, 'generate-batch'))
+  c.executionCtx.waitUntil(
+    chargeUsage(c.env.UR_SPEND, result, c.get('tokenIdentity').id, 'generate-batch'),
+  )
 
   const response: GenerateBatchResponse = { variants: result.data, generationVersion }
   return c.json(response)
