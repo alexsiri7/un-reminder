@@ -241,6 +241,15 @@ one short, and the failure is reported to Sentry. Every registration
 and every body, verdict or ceiling rejection is reported to Sentry (`component: register`) with its
 reason; the token never is.
 
+**Accepted risk: one install, several identities.** Registration is not bound to a device or an
+install, so the per-user spend caps do not stop a single Play-verified install from registering
+again and again, each new token starting on fresh per-user counters. This is accepted (#506):
+binding registration to device identity would lock out custom ROMs and rooted devices, which
+requirement 020 chose not to do. The worst case is bounded by the registration limits above (two
+attempts a minute per network, `UR_MAX_REGISTRATIONS_PER_DAY` tokens a day across every install)
+and, for spend, by the service-wide `UR_DAILY_CAP_CENTS` / `UR_MONTHLY_CAP_CENTS` ceilings, which
+every token's spend counts against however many identities it is spread over.
+
 An integrity token spent here cannot be replayed elsewhere: it is bound to this body's hash, and
 Google clears the verdicts of a token decoded twice.
 
