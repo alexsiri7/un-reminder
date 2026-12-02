@@ -63,7 +63,11 @@ npm run tokens -- disable <id>          # revoke: the token answers 401 from the
 npm run tokens -- enable <id>
 npm run tokens -- caps <id> --daily-cap-cents 50   # replace the token's cap overrides; omitted ⇒ default
 npx wrangler kv key list --binding UR_SPEND --remote --prefix user:<id>:   # one token's spend counters
+npx wrangler kv key delete --binding UR_TOKENS --remote token:<id>   # erase a record on a user's deletion request
 ```
+
+A token record has no expiry, and the privacy policy (`docs/privacy.html`) promises users that it is
+deleted when they ask, by the token id the app shows them; `disable` alone does not honour that.
 
 `<id>` is the 16-hex-character middle part of the token; the app shows the stored token's
 `ur1_<id>` prefix so a user can tell you which one to revoke without revealing the secret.
