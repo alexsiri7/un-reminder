@@ -40,7 +40,7 @@ Solo user (the author). Single-device, single-user. Personal productivity / well
 | Map UI | **osmdroid** | OpenStreetMap-based map picker for location selection; tiles cached automatically on-device. |
 | Notifications | **NotificationManager** (Android 13+ runtime permission) | Native. |
 | Widget | **Jetpack Glance** (`glance-appwidget`) | Home-screen widget showing one doable habit with a "did it" action; tapping the card opens that variant's view; refreshed on eligibility events plus a 30-minute tick. |
-| Crash reporting | **Sentry** (`sentry-android`) | On-device-only gating via blank DSN; no PII, habit content, or location data sent. |
+| Crash reporting | **Sentry** (`sentry-android`) | On-device-only gating via blank DSN; no PII, habit text, personal context or location coordinates sent, but breadcrumbs carry the detected activity label and internal habit/location IDs — see `docs/privacy.html`. |
 | LLM | **Gemini Flash** via **Requesty.ai** proxy, deployed as a Cloudflare Worker (`worker/`). Variations pre-generated and stored in Room DB. | Shared, developer-operated proxy — habit title, chosen activities and personal context are forwarded to Requesty.ai and Gemini; see `docs/privacy.html`. Low-latency notification delivery from pre-filled pool. |
 | Network | **OkHttp** | HTTP client for worker API calls and GitHub feedback API. |
 | Error reporting | **Sentry Android SDK** (`sentry-android 7.14.0`) | Automatic exception capture for LLM subsystem errors in release builds; opt-in via `SENTRY_DSN` build-config field. No PII, no performance tracing. |
@@ -374,7 +374,7 @@ from the pool, not from a fresh generation.
 - `ACCESS_FINE_LOCATION`
 - `ACCESS_BACKGROUND_LOCATION` (requested separately after fine location grant, with clear in-app explanation of why)
 - `FOREGROUND_SERVICE` for the geofence service if needed.
-- `INTERNET` — three purposes: (1) map tile downloads for the location picker (OpenStreetMap; no personal data transmitted); (2) optional in-app feedback upload to GitHub (user-initiated; sends annotated screenshot and description); and (3) crash report uploads to Sentry (no personal information, habit content, or location data included).
+- `INTERNET` — four purposes: (1) map tile downloads for the location picker (OpenStreetMap; no personal data transmitted); (2) notification-text requests to the shared AI Worker (habit title, chosen activities and personal context); (3) optional in-app feedback upload, published as a public GitHub issue (user-initiated; sends description, optional annotated screenshot, device details and a redacted log tail); and (4) crash report uploads to Sentry (no habit text, personal context or location coordinates included; breadcrumbs carry the detected activity label and internal habit/location IDs).
 
 ---
 
