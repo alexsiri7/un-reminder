@@ -2,7 +2,7 @@
 
 A native Android app that replaces fixed-time reminders with **stochastic, context-aware, AI-generated habit prompts** — designed to defeat notification blindness.
 
-Notifications generated via a private cloud proxy (personal Cloudflare Worker + Requesty.ai). No third-party account required. Optional in-app feedback submits annotated screenshots to GitHub (user-initiated only).
+Notifications generated via the developer's shared cloud proxy (Cloudflare Worker + Requesty.ai). No third-party account required. Optional in-app feedback submits annotated screenshots to GitHub (user-initiated only).
 
 ---
 
@@ -41,7 +41,7 @@ Solo user (the author). Single-device, single-user. Personal productivity / well
 | Notifications | **NotificationManager** (Android 13+ runtime permission) | Native. |
 | Widget | **Jetpack Glance** (`glance-appwidget`) | Home-screen widget showing one doable habit with a "did it" action; tapping the card opens that variant's view; refreshed on eligibility events plus a 30-minute tick. |
 | Crash reporting | **Sentry** (`sentry-android`) | On-device-only gating via blank DSN; no PII, habit content, or location data sent. |
-| LLM | **Gemini Flash** via **Requesty.ai** proxy, deployed as a Cloudflare Worker (`worker/`). Variations pre-generated and stored in Room DB. | Private cloud via personal proxy — no data sent to third parties beyond the proxy owner's account. Low-latency notification delivery from pre-filled pool. |
+| LLM | **Gemini Flash** via **Requesty.ai** proxy, deployed as a Cloudflare Worker (`worker/`). Variations pre-generated and stored in Room DB. | Shared, developer-operated proxy — habit title, chosen activities and personal context are forwarded to Requesty.ai and Gemini; see `docs/privacy.html`. Low-latency notification delivery from pre-filled pool. |
 | Network | **OkHttp** | HTTP client for worker API calls and GitHub feedback API. |
 | Error reporting | **Sentry Android SDK** (`sentry-android 7.14.0`) | Automatic exception capture for LLM subsystem errors in release builds; opt-in via `SENTRY_DSN` build-config field. No PII, no performance tracing. |
 | DI | Hilt | |

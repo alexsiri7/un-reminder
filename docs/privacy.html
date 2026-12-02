@@ -19,10 +19,10 @@
 <p>Some features rely on online services. Two of them are run by the app's developer: one shared AI service (a Cloudflare Worker) that every copy of the app uses, and a feedback service. You do not deploy or configure either one, and the developer operates and has access to both.</p>
 
 <h2>Data that stays on your device</h2>
-<p>Your habits, time windows, saved locations (coordinates and names), trigger and completion history, generated notification texts and settings are stored in the app's local storage on your phone. Geofencing and activity recognition (walking, sitting, travelling) run on the device through Google Play services; your coordinates and detected activity are not sent to the developer.</p>
+<p>Your habits, time windows, saved locations (coordinates and names), trigger and completion history, generated notification texts and settings are stored in the app's local storage on your phone. Geofencing and activity recognition (walking, sitting, travelling) run on the device through Google Play services; your coordinates are not sent to the developer, and the detected activity is not sent to the AI service. The most recently detected activity can appear in crash and error reports (see Crash reporting).</p>
 
 <h2>AI notification text</h2>
-<p>Notification and habit-description texts are written by an AI model. The app sends requests to the developer's shared AI service, which forwards them to Requesty.ai, an AI gateway, and from there to a Google Gemini model. Notification texts are requested automatically whenever you add or change a habit, and again for every habit when the developer updates the AI service; there is no setting that turns this off. Habit descriptions are only requested when you tap the AI autofill button, and that request carries just the habit's title and your install's token.</p>
+<p>Notification and habit-description texts are written by an AI model. The app sends requests to the developer's shared AI service, which forwards them to Requesty.ai, an AI gateway, and from there to a Google Gemini model. Notification texts are requested automatically whenever you add or change a habit, whenever a habit runs low on prepared texts as its reminders fire, when you tap regenerate in the cloud AI settings, and again for every habit when the developer updates the AI service; there is no setting that turns this off. Habit descriptions are only requested when you tap the AI autofill button, and that request carries just the habit's title and your install's token.</p>
 <p>A notification-text request contains:</p>
 <ul>
   <li>the habit's title;</li>
@@ -40,19 +40,19 @@
   <li>when the token was created, whether it is enabled, and any spending limit set for it.</li>
 </ul>
 <p>The service also keeps running cost totals per token ID, which expire at the end of each day and each month. The token record itself has no automatic expiry: it stays until it is deleted. Uninstalling the app does not delete it; reinstalling registers a new one.</p>
-<p>To have your record removed, open an issue on the project's GitHub repository (see Contact) and include the token ID shown in the app under Settings → cloud ai settings (it starts with <code>ur1_</code>). The token ID is not a secret, but GitHub issues are public, so it and your request will be visible to others. If the app is still installed, it registers again, creating a new record, the next time it needs the AI service; uninstall it first if you want no record kept.</p>
+<p>To have your record removed, first note the token ID shown in the app under Settings → cloud ai settings (it starts with <code>ur1_</code>); the app is the only place it is shown. Then uninstall the app, because while it is installed it registers again, creating a new record, the next time it needs the AI service. Finally, open an issue on the project's GitHub repository (see Contact) that includes the token ID. The token ID is not a secret, but GitHub issues are public, so it and your request will be visible to others.</p>
 <p>Registration and every AI request also carry a Google Play Integrity token, which Google Play creates on your phone and the developer's service sends to Google to check that the request comes from an unmodified copy of the app on a genuine device. Google handles that data under the Google Play terms.</p>
 <p>Cloudflare, which hosts the service, sees the IP address of each request; the service uses it only to rate-limit requests and does not store it. When a request is refused or fails, the service's short-lived operational logs can include the token ID and device label, and its error reports to Sentry can include the token ID.</p>
 
 <h2>Crash reporting</h2>
-<p>Release builds of the app send crash and error reports to Sentry.io automatically. A report contains the error and stack trace, the app version, and technical details about the phone such as manufacturer, model, Android version, locale and memory, plus a short trail of recent app events. The app does not add habit text, your personal context or location coordinates to these reports, does not send screenshots, and has Sentry's collection of personal data turned off. Like any web service, Sentry receives the IP address a report is sent from.</p>
+<p>Release builds of the app send crash and error reports to Sentry.io automatically. A report contains the error and stack trace, the app version, and technical details about the phone such as manufacturer, model, Android version, locale and memory, plus a short trail of recent app events, such as the activity most recently detected (walking, sitting, travelling or cycling) and internal habit and location IDs. The app does not add habit text, your personal context or location coordinates to these reports, does not send screenshots, and has Sentry's collection of personal data turned off. Like any web service, Sentry receives the IP address a report is sent from.</p>
 
 <h2>Feedback (optional)</h2>
 <p>If you use the in-app feedback feature, the app sends your report to the developer's feedback service, which posts it as a <strong>public</strong> issue on the project's GitHub repository. A report contains:</p>
 <ul>
   <li>the description you type, and the annotated screenshot if you attach one (the screenshot can show habit names or anything else on screen);</li>
   <li>your phone's manufacturer and model, Android version, and the app version;</li>
-  <li>the last 200 lines of the app's own log, with email addresses and IP addresses replaced. The log can still contain other details the app logged, such as internal habit IDs, your token ID and error messages.</li>
+  <li>the last 200 lines of the app's own log, with email addresses and IP addresses replaced. The log can still contain other details the app logged, such as your habit names, the names of your saved locations, internal IDs, your token ID and error messages.</li>
 </ul>
 <p>Feedback is only sent when you submit it. It waits on your phone until it can be uploaded and is deleted from the phone once uploaded. To have a published report removed, ask on GitHub (see Contact).</p>
 

@@ -46,7 +46,7 @@ geofencing runs on-device through Google Play services.
 | Required or optional | **Required** — users cannot turn off AI generation |
 | Purpose | **App functionality** |
 
-Habit titles and the free-text personal context go to the shared Worker and on to Requesty.ai and
+Habit titles, the activities picked for each habit and the free-text personal context go to the shared Worker and on to Requesty.ai and
 Gemini on every generation request (`RequestyProxyClient.generateBatch` and `habitFields`). The
 Worker keeps no copy, but Requesty.ai and Google may keep request logs under their own terms, so
 the answer is not "ephemeral". The feedback description is also user-generated content: it is
@@ -73,7 +73,8 @@ the GitHub issue. Declared conservatively, because it can show anything that was
 | Required or optional | **Required** — release builds report crashes automatically |
 | Purpose | **Analytics** |
 
-Sentry, configured in `UnReminderApp.kt` and `service/sentry/SentryOptionsBuilder.kt`.
+Sentry, configured in `UnReminderApp.kt` and `service/sentry/SentryOptionsBuilder.kt`. Its
+breadcrumbs include the most recently detected activity label and internal habit and location IDs.
 
 ### App info and performance → Diagnostics
 
@@ -86,8 +87,8 @@ Sentry, configured in `UnReminderApp.kt` and `service/sentry/SentryOptionsBuilde
 
 Sentry error events carry device model, Android version and app version automatically. Feedback
 reports add device manufacturer and model, Android and app version and the last 200 lines of the
-app's own log, with emails and IPs replaced (`service/log/LogCollector.kt`,
-`ui/feedback/FeedbackViewModel.kt`, `worker/FeedbackUploadWorker.kt`). Sentry makes this type
+app's own log, with emails and IPs replaced; the log can still name habits and saved locations
+(`service/log/LogCollector.kt`, `ui/feedback/FeedbackViewModel.kt`, `worker/FeedbackUploadWorker.kt`). Sentry makes this type
 required even though feedback itself is optional.
 
 ### Device or other IDs
@@ -112,5 +113,8 @@ for what Google Play itself handles.
 - **Personal info** (name, email, address, IDs): the app never asks for them. Anything a user types
   into the personal context or feedback is covered by *Other user-generated content*.
 - **IP address**: the Worker uses it only in memory for rate limiting and does not store it.
-- **Physical activity / Health and fitness**: activity recognition runs on the device; only the
-  activities the user picked for a habit are sent, as part of the habit's generation request.
+- **Physical activity / Health and fitness**: activity recognition runs on the device. The
+  activities the user picked for a habit are sent as part of the habit's generation request, and
+  the most recently detected activity label rides along in Sentry crash reports as a breadcrumb
+  (`service/activity/ActivityTransitionReceiver.kt`); both are covered under *Crash logs* and
+  *Other user-generated content* rather than as fitness data.
