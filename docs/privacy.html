@@ -36,11 +36,11 @@
 <p>To use the AI service, each install registers once, when you finish onboarding, and receives its own random token. The developer's service stores a record of that token on Cloudflare:</p>
 <ul>
   <li>a token ID and a salted hash of the token (the token itself is kept only on your phone);</li>
-  <li>a device label made from your phone's manufacturer and model, for example "Google Pixel 8";</li>
+  <li>a device label made from your phone's manufacturer and model, prefixed with <code>self:</code>, for example "self:Google Pixel 8";</li>
   <li>when the token was created, whether it is enabled, and any spending limit set for it.</li>
 </ul>
 <p>The service also keeps running cost totals per token ID, which expire at the end of each day and each month. The token record itself has no automatic expiry: it stays until it is deleted. Uninstalling the app does not delete it; reinstalling registers a new one.</p>
-<p>To have your record removed, first note the token ID shown in the app under Settings → cloud ai settings (it starts with <code>ur1_</code>); the app is the only place it is shown. Then uninstall the app, because while it is installed it registers again, creating a new record, the next time it needs the AI service. Finally, open an issue on the project's GitHub repository (see Contact) that includes the token ID. The token ID is not a secret, but GitHub issues are public, so it and your request will be visible to others.</p>
+<p>To have your record removed, follow the steps under Data deletion.</p>
 <p>Registration and every AI request also carry a Google Play Integrity token, which Google Play creates on your phone and the developer's service sends to Google to check that the request comes from an unmodified copy of the app on a genuine device. Google handles that data under the Google Play terms.</p>
 <p>Cloudflare, which hosts the service, sees the IP address of each request; the service uses it only to rate-limit requests and does not store it. When a request is refused or fails, the service's short-lived operational logs can include the token ID and device label, and its error reports to Sentry can include the token ID.</p>
 
@@ -54,7 +54,7 @@
   <li>your phone's manufacturer and model, Android version, and the app version;</li>
   <li>the last 200 lines of the app's own log, with email addresses and IP addresses replaced. The log can still contain other details the app logged, such as your habit names, the names of your saved locations, internal IDs, your token ID and error messages.</li>
 </ul>
-<p>Feedback is only sent when you submit it. It waits on your phone until it can be uploaded and is deleted from the phone once uploaded. To have a published report removed, ask on GitHub (see Contact).</p>
+<p>Feedback is only sent when you submit it. It waits on your phone until it can be uploaded and is deleted from the phone once uploaded. To have a published report removed, see Data deletion.</p>
 
 <h2>Map tiles</h2>
 <p>When you open the location picker, the app downloads map images from OpenStreetMap's tile servers. The map opens at your last known position, so the tile requests reveal roughly which area you are in, along with your IP address, to OpenStreetMap.</p>
@@ -71,9 +71,16 @@
 <p>The app has no advertising and no usage analytics, and no data is sold.</p>
 
 <h2>Data deletion</h2>
-<p>Uninstalling the app, or clearing its storage, deletes everything stored on your phone. It does not delete the token record, published feedback or crash reports, which the developer deletes on request (see Contact).</p>
+<p>Uninstalling the app, or clearing its storage, deletes everything stored on your phone. It does not delete the token record, published feedback or crash reports, which the developer deletes on request. Requests go through GitHub issues, which need a free GitHub account.</p>
+<p>To have your token record removed:</p>
+<ol>
+  <li>Note the token ID shown in the app under Settings → cloud ai settings (it starts with <code>ur1_</code>). The app is the only place it is shown, so do this before uninstalling.</li>
+  <li>Uninstall the app. While it is installed it registers again, creating a new record, the next time it needs the AI service.</li>
+  <li>Open an issue at <a href="https://github.com/alexsiri7/un-reminder/issues">github.com/alexsiri7/un-reminder/issues</a> that includes the token ID. The token ID is not a secret, but GitHub issues are public, so it and your request will be visible to others.</li>
+</ol>
+<p>To have published feedback or crash reports removed, open an issue there naming the feedback issue, or the date and app version of the crash.</p>
 
 <h2>Contact</h2>
-<p>Questions about this policy, and requests to delete data, can be sent to the developer by opening an issue at <a href="https://github.com/alexsiri7/un-reminder/issues">github.com/alexsiri7/un-reminder/issues</a>.</p>
+<p>Questions about this policy, and requests to delete data, can be sent to the developer by opening an issue (a free GitHub account is needed) at <a href="https://github.com/alexsiri7/un-reminder/issues">github.com/alexsiri7/un-reminder/issues</a>.</p>
 </body>
 </html>

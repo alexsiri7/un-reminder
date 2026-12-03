@@ -47,7 +47,8 @@ geofencing runs on-device through Google Play services.
 | Purpose | **App functionality** |
 
 Habit titles, the activities picked for each habit and the free-text personal context go to the shared Worker and on to Requesty.ai and
-Gemini on every generation request (`RequestyProxyClient.generateBatch` and `habitFields`). The
+Gemini on every generation request (`RequestyProxyClient.generateBatch`; the AI autofill request,
+`habitFields`, carries only the title). The
 Worker keeps no copy, but Requesty.ai and Google may keep request logs under their own terms, so
 the answer is not "ephemeral". The feedback description is also user-generated content: it is
 published as a GitHub issue (`service/github/GitHubApiService.kt`).
