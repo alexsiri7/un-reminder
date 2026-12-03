@@ -102,7 +102,7 @@ required even though feedback itself is optional.
 | Purpose | **App functionality**, **Fraud prevention, security, and compliance** |
 
 Each install registers a random token; the Worker stores its id, a salted hash and a device label
-("manufacturer model") in a record with no expiry (`worker/src/routes/register.ts`,
+("self:" followed by manufacturer and model, e.g. "self:Google Pixel 8") in a record with no expiry (`worker/src/routes/register.ts`,
 `worker/src/lib/tokens.ts`). The token authenticates every AI request and carries the install's
 spend caps. Play Integrity tokens ride on the same requests; see Google's
 [data safety note for the Play Integrity API](https://developer.android.com/google/play/integrity/other)
