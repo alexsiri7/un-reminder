@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import * as Sentry from '@sentry/cloudflare'
-import { getSpend, addSpend, recordSpend, spendKeys } from './spend'
+import { getSpend, addSpend, recordSpend, chargeUsage, spendKeys } from './spend'
+import { COST_PER_INPUT_TOKEN, COST_PER_OUTPUT_TOKEN } from './requesty'
 
 const ID = '0123456789abcdef'
 const OTHER_ID = 'fedcba9876543210'
@@ -122,4 +123,34 @@ describe('recordSpend', () => {
       vi.restoreAllMocks()
     }
   })
+})
+
+describe('chargeUsage', () => {
+  it('prices usage at the Requesty per-token rates before recording it', async () => {
+    const kv = mockKV()
+    await chargeUsage(kv, { inputTokens: 1_000_000, outputTokens: 1_000_000 }, ID, 'habit-fields')
+    const { daily } = await getSpend(kv, ID)
+    expect(daily).toBeCloseTo(COST_PER_INPUT_TOKEN * 1_000_000 + COST_PER_OUTPUT_TOKEN * 1_000_000, 6)
+  })
+
+  it.each(['generate-batch', 'habit-fields'] as const)(
+    'reports an addSpend rejection to Sentry tagged with component %s',
+    async (component) => {
+      const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const kv = mockKV()
+      vi.mocked(kv.put).mockRejectedValue(new Error('KV write failed'))
+      try {
+        await expect(
+          chargeUsage(kv, { inputTokens: 10, outputTokens: 10 }, ID, component),
+        ).resolves.toBeUndefined()
+        expect(sentryCapture).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'KV write failed' }),
+          expect.objectContaining({ tags: { component, failure: 'add-spend' } }),
+        )
+      } finally {
+        vi.restoreAllMocks()
+      }
+    },
+  )
 })
