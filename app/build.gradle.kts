@@ -22,7 +22,10 @@ fun envOrDefault(name: String, default: String): String =
 
 android {
     namespace = "net.interstellarai.unreminder"
-    compileSdk = 37
+    // Compose BOM 2026.11 libraries require API 37.1 (a minor SDK level) to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "net.interstellarai.unreminder"
