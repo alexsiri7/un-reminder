@@ -3,6 +3,7 @@ package net.interstellarai.unreminder.ui.navigation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -27,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -127,7 +127,7 @@ fun NavGraph(
     val currentDestination = navBackStackEntry?.destination
 
     var feedbackScreenshot by remember { mutableStateOf<Bitmap?>(null) }
-    val activity = LocalContext.current as? android.app.Activity
+    val activity = LocalActivity.current
     // Screenshot must be captured before navigating so we get the current screen,
     // not the FeedbackScreen overlay. Clear any stale screenshot first so a failed
     // capture never shows a bitmap from a previous session.

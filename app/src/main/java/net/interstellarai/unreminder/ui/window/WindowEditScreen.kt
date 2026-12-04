@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +43,6 @@ import net.interstellarai.unreminder.ui.theme.DisplayLarge
 import net.interstellarai.unreminder.ui.theme.MonoSectionLabel
 import java.time.DayOfWeek
 import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -125,7 +125,7 @@ fun WindowEditScreen(
                     FilterChip(
                         selected = uiState.daysOfWeekBitmask and bit != 0,
                         onClick = { viewModel.toggleDay(bit) },
-                        label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) }
+                        label = { Text(day.getDisplayName(TextStyle.SHORT, LocalConfiguration.current.locales[0])) }
                     )
                 }
             }

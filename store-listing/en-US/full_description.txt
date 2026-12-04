@@ -12,18 +12,19 @@ HOW IT WORKS
 • Tap to complete, dismiss, or snooze — the app learns your patterns
 
 AI NOTIFICATIONS
-Un-Reminder generates unique notification text for each habit using your personal AI proxy (Cloudflare Worker + Gemini Flash). No third-party service ever receives your habit data — only the AI backend you configure yourself.
+Un-Reminder generates unique notification text for each habit through the developer's AI service (a Cloudflare Worker using Google Gemini via Requesty.ai). To write it, the app sends that service each habit's title and the optional personal context you set in Settings.
 
 SMART ADAPTATION
 • Dedication levels rise as you complete habits consistently
 • After repeated dismissals, habits pause automatically
 • Geofencing ensures you're only prompted where you can actually act
 
-PRIVACY FIRST
-• Your habits never leave your device
-• No account, no sign-in, no subscription
-• AI runs through your own personal cloud proxy
+PRIVACY
+• Habits, locations and history are stored on your device
+• No account, no sign-in, no subscription, no ads
+• What leaves your device includes habit titles and your optional personal context (to write notifications), your phone's model with a per-install token, crash reports, and any feedback you submit
 • Open source — full source code available on GitHub
+• The privacy policy lists everything that is sent and stored, and how to have it deleted
 
 TECHNICAL NOTES
-Requires Android 12 (API 31) or higher. Background location permission is needed for geofencing. Exact alarm permission is needed for precise notification timing. A personal Cloudflare Worker (source included) powers AI notification generation.
+Requires Android 12 (API 31) or higher. Background location permission is needed for geofencing. AI notification generation runs on a Cloudflare Worker operated by the developer (source included).

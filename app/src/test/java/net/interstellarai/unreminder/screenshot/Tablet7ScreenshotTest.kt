@@ -27,8 +27,9 @@ import java.util.TimeZone
 // Goldens are CI-authoritative; see PhoneScreenshotTest.
 class Tablet7ScreenshotTest {
 
-    // The header formats the date label with the default locale and the location section
-    // prints checkedAt as a clock time in the default zone; neither may vary by machine.
+    // Composables format dates and day names with the configuration locale (deviceConfig's
+    // locale below), other text formats with the default locale, and the location section
+    // prints checkedAt as a clock time in the default zone; none may vary by machine.
     @Before
     fun pinLocaleAndTimeZone() {
         Locale.setDefault(Locale.US)
@@ -43,6 +44,7 @@ class Tablet7ScreenshotTest {
             xdpi = 320,
             ydpi = 320,
             density = Density.XHIGH,
+            locale = "en-rUS",
         ),
     )
 
