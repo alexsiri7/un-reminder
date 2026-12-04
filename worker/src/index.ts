@@ -9,6 +9,7 @@ import { healthHandler } from './routes/health'
 import { generateBatchHandler } from './routes/generateBatch'
 import { habitFieldsHandler } from './routes/habitFields'
 import { registerHandler } from './routes/register'
+import { sentryOptions } from './lib/sentryOptions'
 
 const app = new Hono<{ Bindings: Env }>()
 
@@ -31,7 +32,7 @@ app.post('/v1/habit-fields', habitFieldsHandler)
 export default withSentry(
   (env: Env) => {
     if (!env.SENTRY_DSN) console.warn('[un-reminder-worker] SENTRY_DSN not set — errors will not be reported to Sentry')
-    return { dsn: env.SENTRY_DSN ?? '' }
+    return sentryOptions(env)
   },
   { fetch: app.fetch }
 )
