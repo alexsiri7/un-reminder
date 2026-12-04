@@ -3,18 +3,20 @@ package net.interstellarai.unreminder.service.trigger
 import android.util.Log
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
-import net.interstellarai.unreminder.domain.model.TriggerStatus
+import net.interstellarai.unreminder.domain.DedicationLadder
+import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Applies [DedicationLadder] to a habit when one of its triggers is dismissed or completed. */
 @Singleton
 class DismissalTracker @Inject constructor(
     private val triggerRepository: TriggerRepository,
     private val habitRepository: HabitRepository,
+    private val clock: Clock,
 ) {
     companion object {
         private const val TAG = "DismissalTracker"
-        const val STREAK_THRESHOLD = 3
     }
 
     suspend fun onDismissed(triggerId: Long) {
@@ -27,15 +29,9 @@ class DismissalTracker @Inject constructor(
             return
         }
 
-        val recent = triggerRepository.getLastNForHabit(habitId, STREAK_THRESHOLD)
-        if (recent.size < STREAK_THRESHOLD) {
-            Log.d(TAG, "Habit $habitId has fewer than $STREAK_THRESHOLD recorded triggers, skipping")
-            return
-        }
-
-        val allDismissed = recent.all { it.status == TriggerStatus.DISMISSED }
-        if (!allDismissed) {
-            Log.d(TAG, "Habit $habitId streak broken (not all of last $STREAK_THRESHOLD are DISMISSED), skipping")
+        val recent = triggerRepository.getLastNForHabit(habitId, DedicationLadder.DEMOTION_STREAK)
+        if (!DedicationLadder.isDemotionStreak(recent.map { it.status })) {
+            Log.d(TAG, "Habit $habitId has no dismissal streak, skipping")
             return
         }
 
@@ -43,22 +39,12 @@ class DismissalTracker @Inject constructor(
             Log.w(TAG, "Habit $habitId not found, cannot demote")
             return
         }
-
-        if (!habit.active) {
-            Log.d(TAG, "Habit $habitId is deactivated, skipping")
+        val newLevel = DedicationLadder.demotedLevel(habit) ?: run {
+            Log.d(TAG, "Habit ${habit.name} stays at level ${habit.dedicationLevel} (active=${habit.active}, autoAdjustLevel=${habit.autoAdjustLevel})")
             return
         }
-
-        if (!habit.autoAdjustLevel) {
-            Log.d(TAG, "Habit ${habit.name} autoAdjustLevel disabled — skipping demotion (level=${habit.dedicationLevel})")
-            return
-        }
-        if (habit.dedicationLevel == 0) {
-            Log.d(TAG, "Habit ${habit.name} already at level 0, staying there")
-            return
-        }
-        Log.i(TAG, "Habit ${habit.name} demoted to level ${habit.dedicationLevel - 1}")
-        habitRepository.update(habit.copy(dedicationLevel = habit.dedicationLevel - 1))
+        Log.i(TAG, "Habit ${habit.name} demoted to level $newLevel")
+        habitRepository.update(habit.copy(dedicationLevel = newLevel))
     }
 
     suspend fun onCompleted(triggerId: Long) {
@@ -74,36 +60,19 @@ class DismissalTracker @Inject constructor(
             Log.w(TAG, "Habit $habitId not found, cannot promote")
             return
         }
-        if (!habit.autoAdjustLevel) {
-            Log.d(TAG, "Habit ${habit.name} has autoAdjustLevel disabled, skipping promotion")
-            return
-        }
-        if (habit.dedicationLevel >= DedicationLevelManager.MAX_LEVEL) {
-            Log.d(TAG, "Habit ${habit.name} already at max level ${DedicationLevelManager.MAX_LEVEL}, skipping promotion")
+        val promotion = DedicationLadder.promotionFor(habit) ?: run {
+            Log.d(TAG, "Habit ${habit.name} cannot climb from level ${habit.dedicationLevel} (autoAdjustLevel=${habit.autoAdjustLevel}), skipping promotion")
             return
         }
 
-        val now = System.currentTimeMillis()
-        val sevenDaysAgo = now - 7L * 24 * 3600 * 1000
-        val fourteenDaysAgo = now - 14L * 24 * 3600 * 1000
-        val twentyEightDaysAgo = now - 28L * 24 * 3600 * 1000
-
-        // Promotion thresholds: ~1 completion/2 days at each tier, window doubles per level.
-        //   L0 → 1: immediate (first completion unblocks)
-        //   L1 → 2: 3 in 7 days  (~3/week)
-        //   L2 → 3: 5 in 7 days  (~5/week)
-        //   L3 → 4: 10 in 14 days (~5/week, sustained)
-        //   L4 → 5: 20 in 28 days (~5/week, sustained over a month)
-        val shouldPromote = when (habit.dedicationLevel) {
-            0 -> true
-            1 -> triggerRepository.getCompletionsSince(habitId, sevenDaysAgo).size >= 3
-            2 -> triggerRepository.getCompletionsSince(habitId, sevenDaysAgo).size >= 5
-            3 -> triggerRepository.getCompletionsSince(habitId, fourteenDaysAgo).size >= 10
-            4 -> triggerRepository.getCompletionsSince(habitId, twentyEightDaysAgo).size >= 20
-            else -> false
+        val promotes = when (promotion) {
+            DedicationLadder.Promotion.OnCompletion -> true
+            is DedicationLadder.Promotion.AfterCompletions -> {
+                val since = promotion.windowStart(clock.instant()).toEpochMilli()
+                promotion.isMetBy(triggerRepository.getCompletionsSince(habitId, since).size)
+            }
         }
-
-        if (shouldPromote) {
+        if (promotes) {
             habitRepository.update(habit.copy(dedicationLevel = habit.dedicationLevel + 1))
             Log.i(TAG, "Habit ${habit.name} promoted to level ${habit.dedicationLevel + 1}")
         }

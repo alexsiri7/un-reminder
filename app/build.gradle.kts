@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
@@ -23,7 +22,7 @@ fun envOrDefault(name: String, default: String): String =
 
 android {
     namespace = "net.interstellarai.unreminder"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "net.interstellarai.unreminder"

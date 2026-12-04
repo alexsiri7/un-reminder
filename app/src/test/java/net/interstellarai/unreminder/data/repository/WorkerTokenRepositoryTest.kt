@@ -1,24 +1,42 @@
 package net.interstellarai.unreminder.data.repository
 
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.Instant
 
 class WorkerTokenRepositoryTest {
+
+    @Before
+    fun setup() {
+        mockkStatic(Log::class)
+        every { Log.w(any(), any<String>(), any()) } returns 0
+    }
+
+    @After
+    fun tearDown() {
+        unmockkStatic(Log::class)
+    }
 
     private fun buildRepo(prefs: Preferences): WorkerTokenRepository {
         val dataStore: DataStore<Preferences> = mockk {
@@ -124,5 +142,29 @@ class WorkerTokenRepositoryTest {
         repo.deferRegistration(at)
 
         assertEquals(at, repo.registrationRetryAt.first())
+    }
+
+    @Test
+    fun `a DataStore read error reads as no token, no registration and no retry`() = runTest {
+        val dataStore: DataStore<Preferences> = mockk {
+            every { data } returns flow { throw IOException("read error") }
+        }
+        val repo = WorkerTokenRepository(dataStore)
+
+        assertEquals("", repo.token.first())
+        assertNull(repo.selfRegistration.first())
+        assertNull(repo.registrationRetryAt.first())
+    }
+
+    @Test
+    fun `a non-IO DataStore failure is not swallowed`() = runTest {
+        val dataStore: DataStore<Preferences> = mockk {
+            every { data } returns flow { throw IllegalStateException("corrupt") }
+        }
+        val repo = WorkerTokenRepository(dataStore)
+
+        val e = runCatching { repo.token.first() }.exceptionOrNull()
+
+        assertTrue(e is IllegalStateException)
     }
 }

@@ -93,5 +93,5 @@ export async function registerHandler(c: Context<{ Bindings: Env }>) {
   console.log('[register] registered')
   Sentry.captureMessage('registration', { level: 'info', tags: { component: 'register' } })
   const response: RegisterResponse = { token, id }
-  return c.json(response)
+  return c.json(response, 200, { 'Cache-Control': 'no-store, no-cache, must-revalidate' })
 }

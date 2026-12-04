@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.interstellarai.unreminder.data.db.VariationEntity
 import net.interstellarai.unreminder.data.db.WindowEntity
 import net.interstellarai.unreminder.domain.AvailabilityStatus
+import net.interstellarai.unreminder.domain.DedicationLadder
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.VariantShape
 import net.interstellarai.unreminder.service.llm.AiStatus
@@ -79,7 +80,7 @@ import net.interstellarai.unreminder.ui.theme.UnReminderShapes
 //   - Thin top bar ("← back · EDITING · save")
 //   - "habit name" label + big display-serif field underlined in accent
 //   - "gemini · cloud" AI-assist strip with an "✦ autofill" accent pill
-//   - 6-level description ladder (just starting → your practice)
+//   - Description ladder, one block per dedication level (just starting → your practice)
 //   - Location chips with sharp corners, filled-accent when selected
 //   - Dark "preview" card at the bottom (ink bg, bg ink)
 //   - Bottom row: active toggle + delete habit link
@@ -203,10 +204,7 @@ fun HabitEditScreen(
             Spacer(Modifier.height(Dimens.xl))
 
             Column(modifier = Modifier.padding(horizontal = Dimens.xxl)) {
-                val levelLabels = listOf(
-                    "just starting", "unblocked", "regular",
-                    "committed", "routine", "your practice"
-                )
+                val levelLabels = DedicationLadder.LEVEL_LABELS
                 var ladderExpanded by remember { mutableStateOf(false) }
 
                 MonoSectionLabel("dedication level")
@@ -214,8 +212,8 @@ fun HabitEditScreen(
                 Slider(
                     value = uiState.dedicationLevel.toFloat(),
                     onValueChange = { viewModel.updateDedicationLevel(it.toInt()) },
-                    valueRange = 0f..5f,
-                    steps = 4,
+                    valueRange = 0f..DedicationLadder.MAX_LEVEL.toFloat(),
+                    steps = DedicationLadder.MAX_LEVEL - 1,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -282,7 +280,7 @@ fun HabitEditScreen(
                             flashAlpha = flashAlpha.value,
                             placeholder = "description for level $level",
                         )
-                        if (level < 5) Spacer(Modifier.height(Dimens.lg))
+                        if (level < DedicationLadder.MAX_LEVEL) Spacer(Modifier.height(Dimens.lg))
                     }
                 } else {
                     DescriptionBlock(

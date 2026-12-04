@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import * as Sentry from '@sentry/cloudflare'
-import { getSpend, addSpend, recordSpend, spendKeys } from './spend'
+import { getSpend, addSpend, recordSpend, chargeUsage, spendKeys } from './spend'
+import { COST_PER_INPUT_TOKEN, COST_PER_OUTPUT_TOKEN } from './requesty'
 
 const ID = '0123456789abcdef'
 const OTHER_ID = 'fedcba9876543210'
@@ -26,17 +27,20 @@ describe('getSpend', () => {
 
   it('returns parsed values when KV has data', async () => {
     // Pins the literal `day:`/`month:` key format that operators list by prefix (worker/README.md).
-    const d = new Date()
-    const dayKey = `day:${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
-    const monthKey = `month:${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
-    const store = new Map([
-      [dayKey, '0.123456'],
-      [monthKey, '1.234567'],
-    ])
-    const kv = mockKV(store)
-    const result = await getSpend(kv)
-    expect(result.daily).toBeCloseTo(0.123456, 5)
-    expect(result.monthly).toBeCloseTo(1.234567, 5)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    try {
+      const store = new Map([
+        ['day:2026-09-15', '0.123456'],
+        ['month:2026-09', '1.234567'],
+      ])
+      const kv = mockKV(store)
+      const result = await getSpend(kv)
+      expect(result.daily).toBeCloseTo(0.123456, 5)
+      expect(result.monthly).toBeCloseTo(1.234567, 5)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reads one token\'s counters, not the Worker-wide ones', async () => {
@@ -119,4 +123,34 @@ describe('recordSpend', () => {
       vi.restoreAllMocks()
     }
   })
+})
+
+describe('chargeUsage', () => {
+  it('prices usage at the Requesty per-token rates before recording it', async () => {
+    const kv = mockKV()
+    await chargeUsage(kv, { inputTokens: 1_000_000, outputTokens: 1_000_000 }, ID, 'habit-fields')
+    const { daily } = await getSpend(kv, ID)
+    expect(daily).toBeCloseTo(COST_PER_INPUT_TOKEN * 1_000_000 + COST_PER_OUTPUT_TOKEN * 1_000_000, 6)
+  })
+
+  it.each(['generate-batch', 'habit-fields'] as const)(
+    'reports an addSpend rejection to Sentry tagged with component %s',
+    async (component) => {
+      const sentryCapture = vi.spyOn(Sentry, 'captureException').mockReturnValue({} as ReturnType<typeof Sentry.captureException>)
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const kv = mockKV()
+      vi.mocked(kv.put).mockRejectedValue(new Error('KV write failed'))
+      try {
+        await expect(
+          chargeUsage(kv, { inputTokens: 10, outputTokens: 10 }, ID, component),
+        ).resolves.toBeUndefined()
+        expect(sentryCapture).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'KV write failed' }),
+          expect.objectContaining({ tags: { component, failure: 'add-spend' } }),
+        )
+      } finally {
+        vi.restoreAllMocks()
+      }
+    },
+  )
 })

@@ -1,11 +1,9 @@
 package net.interstellarai.unreminder.service.trigger
 
 import net.interstellarai.unreminder.data.db.HabitEntity
-import net.interstellarai.unreminder.data.db.LocationEntity
 import net.interstellarai.unreminder.data.db.TriggerEntity
 import net.interstellarai.unreminder.data.db.VariationEntity
 import net.interstellarai.unreminder.data.repository.HabitRepository
-import net.interstellarai.unreminder.data.repository.LocationRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.data.repository.HabitLevelDescriptionRepository
 import net.interstellarai.unreminder.data.repository.VariationRepository
@@ -56,7 +54,6 @@ class TriggerPipelineTest {
 
     private lateinit var habitRepository: HabitRepository
     private lateinit var triggerRepository: TriggerRepository
-    private lateinit var locationRepository: LocationRepository
     private lateinit var geofenceManager: GeofenceManager
     private lateinit var locationReconciler: LocationReconciler
     private lateinit var activityRecognitionManager: ActivityRecognitionManager
@@ -84,7 +81,6 @@ class TriggerPipelineTest {
     fun setup() {
         habitRepository = mockk()
         triggerRepository = mockk(relaxUnitFun = true)
-        locationRepository = mockk()
         geofenceManager = mockk()
         locationReconciler = mockk(relaxed = true)
         coEvery { locationReconciler.reconcile() } returns Reconciliation.Reconciled
@@ -100,7 +96,6 @@ class TriggerPipelineTest {
         pipeline = TriggerPipeline(
             habitRepository = habitRepository,
             triggerRepository = triggerRepository,
-            locationRepository = locationRepository,
             geofenceManager = geofenceManager,
             locationReconciler = locationReconciler,
             activityRecognitionManager = activityRecognitionManager,
@@ -112,7 +107,6 @@ class TriggerPipelineTest {
         )
 
         every { geofenceManager.currentLocationIds } returns MutableStateFlow(setOf(1L)).asStateFlow()
-        coEvery { locationRepository.getByIds(any()) } returns emptyList()
         coEvery { triggerRepository.getLastFiredForHabit(any()) } returns null
         coEvery { triggerRepository.getFiredIds() } returns emptyList()
     }
@@ -570,41 +564,6 @@ class TriggerPipelineTest {
         }
 
         coVerify(exactly = 0) { triggerRepository.updateFired(any(), any(), any(), any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `location name passed to variation resolution`() = runTest {
-        val loc = LocationEntity(id = 1L, name = "Home", lat = 0.0, lng = 0.0, radiusM = 100f)
-        val variation = VariationEntity(
-            id = 7L, habitId = 1L, text = "Time for meditation!",
-            promptFingerprint = "fp", generatedAt = Instant.now(), shape = VariantShape.STATEMENT, consumedAt = null
-        )
-        coEvery { triggerRepository.getById(42L) } returns scheduledTrigger
-        coEvery { habitRepository.getEligibleHabits(any(), any()) } returns listOf(testHabit)
-        coEvery { locationRepository.getByIds(setOf(1L)) } returns listOf(loc)
-        coEvery { variationRepository.pickRandomUnused(1L, any()) } returns variation
-        coEvery { variationRepository.needsRefill(1L) } returns false
-
-        pipeline.execute(42L)
-
-        coVerify { triggerRepository.updateFired(42L, 1L, "Time for meditation!", null, any(), null, 7L) }
-    }
-
-    @Test
-    fun `stale location id - uses any location fallback`() = runTest {
-        val variation = VariationEntity(
-            id = 7L, habitId = 1L, text = "Time!",
-            promptFingerprint = "fp", generatedAt = Instant.now(), shape = VariantShape.STATEMENT, consumedAt = null
-        )
-        coEvery { triggerRepository.getById(42L) } returns scheduledTrigger
-        coEvery { habitRepository.getEligibleHabits(any(), any()) } returns listOf(testHabit)
-        coEvery { locationRepository.getByIds(any()) } returns emptyList()
-        coEvery { variationRepository.pickRandomUnused(1L, any()) } returns variation
-        coEvery { variationRepository.needsRefill(1L) } returns false
-
-        pipeline.execute(42L)
-
-        coVerify { triggerRepository.updateFired(42L, 1L, "Time!", null, any(), null, 7L) }
     }
 
     @Test

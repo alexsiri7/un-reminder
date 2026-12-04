@@ -56,8 +56,9 @@ import java.util.TimeZone
 // (~4.5% on the tablets). See README, "Screenshot tests".
 class PhoneScreenshotTest {
 
-    // The header formats the date label with the default locale and the location section
-    // prints checkedAt as a clock time in the default zone; neither may vary by machine.
+    // Composables format dates and day names with the configuration locale (deviceConfig's
+    // locale below), other text formats with the default locale, and the location section
+    // prints checkedAt as a clock time in the default zone; none may vary by machine.
     @Before
     fun pinLocaleAndTimeZone() {
         Locale.setDefault(Locale.US)
@@ -72,6 +73,7 @@ class PhoneScreenshotTest {
             xdpi = 480,
             ydpi = 480,
             density = Density.XXHIGH,
+            locale = "en-rUS",
         ),
     )
 

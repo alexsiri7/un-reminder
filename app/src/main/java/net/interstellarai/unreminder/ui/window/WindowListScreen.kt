@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,7 +49,6 @@ import net.interstellarai.unreminder.ui.theme.NavPill
 import net.interstellarai.unreminder.ui.theme.UnReminderShapes
 import java.time.DayOfWeek
 import java.time.format.TextStyle
-import java.util.Locale
 
 // ─────────────────────────────────────────────────────────────────────────
 // Window list — the handoff doesn't draw this screen explicitly but the
@@ -233,7 +233,7 @@ private fun WindowRow(
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).lowercase(),
+                                day.getDisplayName(TextStyle.SHORT, LocalConfiguration.current.locales[0]).lowercase(),
                                 style = MonoLabelTiny,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f * alpha),
                             )

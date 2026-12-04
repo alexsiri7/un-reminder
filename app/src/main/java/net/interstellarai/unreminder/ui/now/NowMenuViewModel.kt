@@ -19,27 +19,24 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.interstellarai.unreminder.data.db.HabitEntity
-import net.interstellarai.unreminder.data.db.TriggerEntity
-import net.interstellarai.unreminder.data.repository.HabitLevelDescriptionRepository
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.LocationRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
-import net.interstellarai.unreminder.data.repository.VariationRepository
 import net.interstellarai.unreminder.domain.DisplayTier
 import net.interstellarai.unreminder.domain.HabitAvailabilityService
+import net.interstellarai.unreminder.domain.HabitOfferResolver
 import net.interstellarai.unreminder.domain.model.ActivityBasis
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.ActivityState
-import net.interstellarai.unreminder.domain.model.TriggerStatus
+import net.interstellarai.unreminder.domain.model.modeOrSitting
 import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.geofence.GeofenceManager
 import net.interstellarai.unreminder.service.geofence.LocationReconciler
 import net.interstellarai.unreminder.service.geofence.RegistrationHealth
 import net.interstellarai.unreminder.service.notification.SpriteResolver
-import net.interstellarai.unreminder.service.trigger.DismissalTracker
 import net.interstellarai.unreminder.ui.settings.LocationTrackingStatus
+import net.interstellarai.unreminder.widget.PullCompletionRecorder
 import net.interstellarai.unreminder.widget.WidgetRefresher
-import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -87,11 +84,10 @@ data class NowContext(val activity: ActivityReading, val location: LocationReadi
 class NowMenuViewModel @Inject constructor(
     private val habitRepository: HabitRepository,
     private val availabilityService: HabitAvailabilityService,
-    private val levelDescriptionRepository: HabitLevelDescriptionRepository,
+    private val habitOfferResolver: HabitOfferResolver,
     private val triggerRepository: TriggerRepository,
-    private val variationRepository: VariationRepository,
+    private val pullCompletionRecorder: PullCompletionRecorder,
     private val spriteResolver: SpriteResolver,
-    private val dismissalTracker: DismissalTracker,
     private val widgetRefresher: WidgetRefresher,
     private val activityRecognitionManager: ActivityRecognitionManager,
     private val geofenceManager: GeofenceManager,
@@ -159,17 +155,8 @@ class NowMenuViewModel @Inject constructor(
         held = held.filterIndexed { i, _ -> i != index }
         if (held.isEmpty()) _uiState.value = NowMenuUiState.Loading else publish()
         viewModelScope.launch {
-            val now = Instant.now()
-            val triggerId = try {
-                triggerRepository.insert(
-                    TriggerEntity(
-                        habitId = habitId,
-                        scheduledAt = now,
-                        firedAt = now,
-                        status = TriggerStatus.COMPLETED,
-                        source = SOURCE_MENU,
-                    )
-                )
+            try {
+                pullCompletionRecorder.complete(habitId, item.variationId, PullCompletionRecorder.SOURCE_MENU)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Failed to record menu completion for habit $habitId", e)
@@ -178,15 +165,6 @@ class NowMenuViewModel @Inject constructor(
                 held = held.toMutableList().apply { add(index.coerceAtMost(size), item) }
                 publish()
                 return@launch
-            }
-            try {
-                dismissalTracker.onCompleted(triggerId)
-                item.variationId?.let { variationRepository.markConsumed(it) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                // The completion is already on disk; bringing the row back would
-                // invite a second tap and a duplicate trigger.
-                Log.e(TAG, "Failed to finish menu completion $triggerId", e)
             }
             widgetRefresher.refresh()
             if (held.isEmpty()) load()
@@ -200,9 +178,7 @@ class NowMenuViewModel @Inject constructor(
             _uiState.value = NowMenuUiState.NoHabits(allPaused = habits.isNotEmpty())
             return
         }
-        // Cycling suppresses nothing on the menu, so its text takes the same sitting
-        // fallback as an unknown activity.
-        val mode = (activityRecognitionManager.resolve().state as? ActivityState.Mode)?.mode ?: ActivityMode.SITTING
+        val mode = activityRecognitionManager.resolve().modeOrSitting
         // A stable sort over a shuffle: random within each tier, tiers in order.
         held = habits.filter { it.id in tiers }
             .shuffled()
@@ -213,15 +189,13 @@ class NowMenuViewModel @Inject constructor(
     }
 
     private suspend fun menuItem(habit: HabitEntity, tier: DisplayTier, mode: ActivityMode): NowMenuItem {
-        val variation = variationRepository.peekUnusedVariation(habit.id, mode)
-        val text = variation?.text
-            ?: levelDescriptionRepository.getDescriptionForLevel(habit.id, habit.dedicationLevel)
+        val offer = habitOfferResolver.offerFor(habit, mode)
         return NowMenuItem(
             habitId = habit.id,
             name = habit.name,
-            text = text?.takeIf { it.isNotBlank() },
-            variationId = variation?.id,
-            spriteRes = spriteResolver.resolve(variation?.spriteTag, rotationSeed = habit.id),
+            text = offer.text,
+            variationId = offer.variationId,
+            spriteRes = spriteResolver.resolve(offer.spriteTag, rotationSeed = habit.id),
             tier = tier,
         )
     }
@@ -262,7 +236,6 @@ class NowMenuViewModel @Inject constructor(
 
     companion object {
         const val PAGE_SIZE = 3
-        const val SOURCE_MENU = "menu"
         private const val TAG = "NowMenuVM"
     }
 }

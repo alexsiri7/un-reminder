@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/cloudflare'
+import { COST_PER_INPUT_TOKEN, COST_PER_OUTPUT_TOKEN } from './requesty'
 
 export function utcDay(d: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
@@ -85,4 +86,19 @@ export function recordSpend(kv: KVNamespace, dollars: number, tokenId: string, c
       contexts,
     })
   })
+}
+
+/**
+ * Price a Requesty call and record its spend in the background, in one call: the single
+ * place that turns token counts into dollars (via requesty.ts's per-token prices), so a
+ * route never computes or repeats the cost formula itself.
+ */
+export function chargeUsage(
+  kv: KVNamespace,
+  usage: { inputTokens: number; outputTokens: number },
+  tokenId: string,
+  component: string,
+): Promise<void> {
+  const dollars = usage.outputTokens * COST_PER_OUTPUT_TOKEN + usage.inputTokens * COST_PER_INPUT_TOKEN
+  return recordSpend(kv, dollars, tokenId, component)
 }

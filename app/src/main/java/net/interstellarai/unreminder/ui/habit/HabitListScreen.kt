@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.domain.AvailabilityStatus
+import net.interstellarai.unreminder.domain.DedicationLadder
 import net.interstellarai.unreminder.domain.isDoableNow
 import net.interstellarai.unreminder.service.llm.AiStatus
 import net.interstellarai.unreminder.ui.theme.Dimens
@@ -54,7 +56,6 @@ import net.interstellarai.unreminder.ui.theme.UnReminderShapes
 import net.interstellarai.unreminder.ui.theme.UnReminderTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // ─────────────────────────────────────────────────────────────────────────
 // Habit list — mirrors `components/home.jsx`:
@@ -184,7 +185,7 @@ internal fun HabitListContent(
 
 @Composable
 private fun HabitListHeader(today: LocalDate, onNavigateToFeedback: () -> Unit) {
-    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEE · MMM d", Locale.getDefault()))
+    val dateLabel = today.format(DateTimeFormatter.ofPattern("EEE · MMM d", LocalConfiguration.current.locales[0]))
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -280,7 +281,7 @@ private fun HabitRow(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f * alpha),
             )
             Spacer(Modifier.width(4.dp))
-            repeat(6) { i ->
+            repeat(DedicationLadder.LEVEL_COUNT) { i ->
                 Box(
                     modifier = Modifier
                         .size(6.dp)
@@ -290,7 +291,7 @@ private fun HabitRow(
                             CircleShape
                         )
                 )
-                if (i < 5) Spacer(Modifier.width(2.dp))
+                if (i < DedicationLadder.MAX_LEVEL) Spacer(Modifier.width(2.dp))
             }
         }
         Spacer(Modifier.width(Dimens.sm))

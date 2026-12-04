@@ -7,6 +7,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import net.interstellarai.unreminder.BuildConfig
+import net.interstellarai.unreminder.data.db.PendingFeedbackEntity
 import net.interstellarai.unreminder.data.repository.FeedbackRepository
 import net.interstellarai.unreminder.service.github.GitHubApiService
 import net.interstellarai.unreminder.service.log.collectLogs
@@ -73,10 +74,31 @@ class FeedbackUploadWorker @AssistedInject constructor(
             } catch (e: Exception) {
                 Log.w(TAG, "Upload failed for item ${item.id}", e)
                 val isTransient = e is IOException || e.cause is IOException
-                return if (isTransient) Result.retry() else Result.failure()
+                if (isTransient) return Result.retry()
+                // A permanent failure is never retried, so the queued text and screenshot would
+                // otherwise stay on the device forever. GitHubApiService maps every non-2xx
+                // response to a plain RuntimeException, so this also discards on a backend 5xx or
+                // 429; retrying those would need that mapping to distinguish them first.
+                discard(item)
+                return Result.failure()
             }
         }
 
         return Result.success()
+    }
+
+    // Runs inside the failure handler, so a failing row delete is logged rather than thrown. The
+    // screenshot is deleted only once its row is gone: a surviving row is read again by the next
+    // run, and it must still have its screenshot then.
+    private suspend fun discard(item: PendingFeedbackEntity) {
+        try {
+            feedbackRepository.deleteById(item.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to discard item ${item.id}", e)
+            return
+        }
+        item.screenshotPath?.let { File(it).delete() }
     }
 }

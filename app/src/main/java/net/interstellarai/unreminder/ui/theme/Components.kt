@@ -20,8 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 
 // ─────────────────────────────────────────────────────────────────────────
 // Small, shared building blocks reused across the redesigned screens.
@@ -38,7 +38,7 @@ fun MonoSectionLabel(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = text.uppercase(Locale.getDefault()),
+        text = text.uppercase(LocalConfiguration.current.locales[0]),
         style = MonoLabelTiny,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
         modifier = modifier,
@@ -56,7 +56,7 @@ fun MonoContextStrip(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = "\u2500\u2500 ${text.lowercase(Locale.getDefault())} \u2500\u2500",
+        text = "\u2500\u2500 ${text.lowercase(LocalConfiguration.current.locales[0])} \u2500\u2500",
         style = MonoLabelTiny,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
         modifier = modifier,

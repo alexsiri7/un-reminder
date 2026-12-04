@@ -12,9 +12,10 @@ import net.interstellarai.unreminder.data.repository.LocationRepository
 import net.interstellarai.unreminder.data.repository.VariationRepository
 import net.interstellarai.unreminder.data.repository.WindowRepository
 import net.interstellarai.unreminder.domain.AvailabilityStatus
+import net.interstellarai.unreminder.domain.DedicationLadder
 import net.interstellarai.unreminder.domain.HabitAvailabilityService
 import net.interstellarai.unreminder.domain.model.ActivityMode
-import net.interstellarai.unreminder.domain.model.ActivityState
+import net.interstellarai.unreminder.domain.model.modeOrSitting
 import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.geofence.GeofenceManager
 import net.interstellarai.unreminder.service.llm.AiStatus
@@ -45,7 +46,7 @@ import javax.inject.Inject
 
 data class HabitEditUiState(
     val name: String = "",
-    val descriptionLadder: List<String> = List(6) { "" },
+    val descriptionLadder: List<String> = List(DedicationLadder.LEVEL_COUNT) { "" },
     val dedicationLevel: Int = 2,
     val autoAdjustLevel: Boolean = true,
     val dailyLimit: Int = 1,
@@ -352,9 +353,8 @@ class HabitEditViewModel @Inject constructor(
                     )
                     return@launch
                 }
-                // The preview reads as the notification would right now; cycling suppresses
-                // nothing here, so it takes the same sitting fallback as an unknown activity.
-                val mode = (activityRecognitionManager.resolve().state as? ActivityState.Mode)?.mode ?: ActivityMode.SITTING
+                // The preview reads as the notification would right now.
+                val mode = activityRecognitionManager.resolve().modeOrSitting
                 val variation = variationRepository.peekUnused(habitId, mode)
                 if (variation == null) {
                     Log.w(TAG, "previewNotification: no variation available for habit $habitId")

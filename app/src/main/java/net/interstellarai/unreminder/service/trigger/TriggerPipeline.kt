@@ -4,7 +4,6 @@ import android.util.Log
 import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.data.repository.HabitLevelDescriptionRepository
 import net.interstellarai.unreminder.data.repository.HabitRepository
-import net.interstellarai.unreminder.data.repository.LocationRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.data.repository.VariationRepository
 import net.interstellarai.unreminder.domain.model.ActivityMode
@@ -23,7 +22,6 @@ import io.sentry.Breadcrumb
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.CancellationException
-import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -32,7 +30,6 @@ import kotlin.random.Random
 class TriggerPipeline @Inject constructor(
     private val habitRepository: HabitRepository,
     private val triggerRepository: TriggerRepository,
-    private val locationRepository: LocationRepository,
     private val geofenceManager: GeofenceManager,
     private val locationReconciler: LocationReconciler,
     private val activityRecognitionManager: ActivityRecognitionManager,
@@ -105,9 +102,7 @@ class TriggerPipeline @Inject constructor(
                 h.id to triggerRepository.getLastFiredForHabit(h.id)
             }
             val habit = pickWeighted(eligibleHabits, lastFiredMap, nowMillis)
-            val timeOfDay = resolveTimeOfDay()
-            val locationName = resolveLocationName(locationIds)
-            val resolvedPrompt = resolvePrompt(habit, mode, locationName, timeOfDay)
+            val resolvedPrompt = resolvePrompt(habit, mode)
 
             // Read while this trigger is still SCHEDULED: FIRED is written nowhere but
             // updateFired below, so the list means exactly "posted, no outcome yet" and
@@ -171,7 +166,10 @@ class TriggerPipeline @Inject constructor(
         }
     }
 
-    private suspend fun resolvePrompt(habit: HabitEntity, mode: ActivityMode, locationName: String, timeOfDay: String): NotificationVariant {
+    private suspend fun resolvePrompt(habit: HabitEntity, mode: ActivityMode): NotificationVariant =
+        pooledVariant(habit, mode) ?: fallbackVariant(habit)
+
+    private suspend fun pooledVariant(habit: HabitEntity, mode: ActivityMode): NotificationVariant? {
         val variation = try {
             variationRepository.pickRandomUnused(habit.id, mode)
         } catch (e: Exception) {
@@ -184,25 +182,25 @@ class TriggerPipeline @Inject constructor(
                 scope.setExtra("habit_id", habit.id.toString())
             }
             null
-        }
+        } ?: return null
 
-        if (variation != null) {
-            try {
-                if (variationRepository.needsRefill(habit.id)) {
-                    refillScheduler.enqueueForHabit(habit.id)
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.w(TAG, "needsRefill/enqueue failed — non-fatal, continuing", e)
+        try {
+            if (variationRepository.needsRefill(habit.id)) {
+                refillScheduler.enqueueForHabit(habit.id)
             }
-            return NotificationVariant(
-                text = variation.text,
-                actionUrl = variation.actionUrl,
-                spriteTag = variation.spriteTag,
-                variationId = variation.id,
-            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "needsRefill/enqueue failed — non-fatal, continuing", e)
         }
+        return NotificationVariant(
+            text = variation.text,
+            actionUrl = variation.actionUrl,
+            spriteTag = variation.spriteTag,
+            variationId = variation.id,
+        )
+    }
 
+    private suspend fun fallbackVariant(habit: HabitEntity): NotificationVariant {
         Log.w(TAG, "pool empty for habit ${habit.id} — falling back to level description")
         // The habit id stays out of the message: Sentry fingerprints on it, so an
         // interpolated id opens one issue per habit.
@@ -227,22 +225,5 @@ class TriggerPipeline @Inject constructor(
         }
         val text = levelDesc?.takeIf { it.isNotBlank() } ?: habit.name
         return NotificationVariant(text = text, actionUrl = null)
-    }
-
-    private suspend fun resolveLocationName(locationIds: Set<Long>): String {
-        if (locationIds.isEmpty()) return "any location"
-        return locationRepository.getByIds(locationIds)
-            .joinToString(", ") { it.name }
-            .ifBlank { "any location" }
-    }
-
-    private fun resolveTimeOfDay(): String {
-        val hour = LocalTime.now().hour
-        return when (hour) {
-            in 5..11 -> "morning"
-            in 12..16 -> "afternoon"
-            in 17..20 -> "evening"
-            else -> "night"
-        }
     }
 }
