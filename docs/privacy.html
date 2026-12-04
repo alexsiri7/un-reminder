@@ -12,36 +12,75 @@
 </head>
 <body>
 <h1>Privacy Policy — Un-Reminder</h1>
-<p><em>Last updated: April 2026</em></p>
+<p><em>Last updated: December 2026</em></p>
 
-<p>Un-Reminder is a personal habit reminder app. This policy explains what data is collected and how it is used.</p>
+<p>Un-Reminder is a habit reminder app for Android. This policy explains what data leaves your phone, who receives it, how long it is kept, and how to have it removed. The app has no accounts and no sign-in.</p>
 
-<h2>Data stored on your device</h2>
-<p>All habit data (habit titles, descriptions, time windows, locations, trigger history, and settings) is stored exclusively on your device using a local SQLite database. This data is never transmitted to any server operated by the app developer.</p>
+<p>Some features rely on online services. Two of them are run by the app's developer: one shared AI service (a Cloudflare Worker) that every copy of the app uses, and a feedback service. You do not deploy or configure either one, and the developer operates and has access to both.</p>
 
-<h2>AI notification generation</h2>
-<p>If you configure the AI feature, your habit title and optional tags are sent to a Cloudflare Worker URL that you specify and control. That worker forwards requests to an AI provider (Requesty.ai / Google Gemini) to generate notification text variations. The app developer does not operate or have access to your worker or the responses it returns. No personally identifiable information is included in these requests.</p>
+<h2>Data that stays on your device</h2>
+<p>Your habits, time windows, saved locations (coordinates and names), trigger and completion history, generated notification texts and settings are stored in the app's local storage on your phone. Geofencing and activity recognition (walking, sitting, travelling) run on the device through Google Play services; your coordinates are not sent to the developer, and the detected activity is not sent to the AI service. The most recently detected activity can appear in crash and error reports (see Crash reporting).</p>
 
-<h2>Location data</h2>
-<p>If you add location triggers to a habit, the app uses Android's geofencing APIs to detect when you enter or leave those locations. Location data is processed entirely on-device and is never transmitted to any server.</p>
+<h2>AI notification text</h2>
+<p>Notification and habit-description texts are written by an AI model. The app sends requests to the developer's shared AI service, which forwards them to Requesty.ai, an AI gateway, and from there to a Google Gemini model. Notification texts are requested automatically whenever you add or change a habit, whenever a habit runs low on prepared texts as its reminders fire, when you tap regenerate in the cloud AI settings, and again for every habit when the developer updates the AI service; there is no setting that turns this off. Habit descriptions are only requested when you tap the AI autofill button, and that request carries just the habit's title and your install's token.</p>
+<p>A notification-text request contains:</p>
+<ul>
+  <li>the habit's title;</li>
+  <li>the activities you chose for the habit (walking, sitting, travelling);</li>
+  <li>the free-text <strong>personal context</strong> from Settings, if you have written one (up to 500 characters) — it is sent with every generation request, so do not put anything in it you would not want an AI provider to read;</li>
+  <li>your install's token (see below), so the service can tell installs apart and limit each one's spending.</li>
+</ul>
+<p>The developer's service does not store the content of these requests or the texts it returns. Requesty.ai and Google process them to produce the reply under their own terms and privacy policies, which may include keeping request logs.</p>
+
+<h2>Install registration and the token record</h2>
+<p>To use the AI service, each install registers once, when you finish onboarding, and receives its own random token. The developer's service stores a record of that token on Cloudflare:</p>
+<ul>
+  <li>a token ID and a salted hash of the token (the token itself is kept only on your phone);</li>
+  <li>a device label made from your phone's manufacturer and model, prefixed with <code>self:</code>, for example "self:Google Pixel 8";</li>
+  <li>when the token was created, whether it is enabled, and any spending limit set for it.</li>
+</ul>
+<p>The service also keeps running cost totals per token ID, which expire at the end of each day and each month. The token record itself has no automatic expiry: it stays until it is deleted. Uninstalling the app does not delete it; reinstalling registers a new one.</p>
+<p>To have your record removed, follow the steps under Data deletion.</p>
+<p>Registration and every AI request also carry a Google Play Integrity token, which Google Play creates on your phone and the developer's service sends to Google to check that the request comes from an unmodified copy of the app on a genuine device. Google handles that data under the Google Play terms.</p>
+<p>Cloudflare, which hosts the service, sees the IP address of each request; the service uses it only to rate-limit requests and does not store it. When a request is refused or fails, the service's short-lived operational logs can include the token ID and device label, and its error reports to Sentry can include the token ID.</p>
 
 <h2>Crash reporting</h2>
-<p>If a Sentry DSN is configured at build time, anonymous crash reports (stack traces, device model, OS version) may be sent to Sentry.io. No habit data, location data, or personally identifiable information is included in crash reports.</p>
+<p>Release builds of the app send crash and error reports to Sentry.io automatically. A report contains the error and stack trace, the app version, and technical details about the phone such as manufacturer, model, Android version, locale and memory, plus a short trail of recent app events, such as the activity most recently detected (walking, sitting, travelling or cycling) and internal habit and location IDs. The app does not add habit text, your personal context or location coordinates to these reports, does not send screenshots, and has Sentry's collection of personal data turned off. Like any web service, Sentry receives the IP address a report is sent from.</p>
 
 <h2>Feedback (optional)</h2>
-<p>If you use the in-app feedback feature, an annotated screenshot is submitted to a GitHub repository via the GitHub API. This is always user-initiated and the screenshot content is visible to the repository owner.</p>
+<p>If you use the in-app feedback feature, the app sends your report to the developer's feedback service, which posts it as a <strong>public</strong> issue on the project's GitHub repository. A report contains:</p>
+<ul>
+  <li>the description you type, and the annotated screenshot if you attach one (the screenshot can show habit names or anything else on screen);</li>
+  <li>your phone's manufacturer and model, Android version, and the app version;</li>
+  <li>the last 200 lines of the app's own log, with email addresses and IP addresses replaced. The log can still contain other details the app logged, such as your habit names, the names of your saved locations, internal IDs, your token ID and error messages.</li>
+</ul>
+<p>Feedback is only sent when you submit it. It waits on your phone until it can be uploaded and is deleted from the phone once uploaded. To have a published report removed, see Data deletion.</p>
+
+<h2>Map tiles</h2>
+<p>When you open the location picker, the app downloads map images from OpenStreetMap's tile servers. The map opens at your last known position, so the tile requests reveal roughly which area you are in, along with your IP address, to OpenStreetMap.</p>
 
 <h2>Third-party services</h2>
 <ul>
-  <li><strong>Google Play Services</strong> — used for geofencing. Subject to Google's privacy policy.</li>
-  <li><strong>Sentry.io</strong> — optional crash reporting. Subject to Sentry's privacy policy.</li>
-  <li><strong>GitHub API</strong> — optional feedback submission. Subject to GitHub's privacy policy.</li>
+  <li><strong>Cloudflare</strong> — hosts the developer's AI and feedback services.</li>
+  <li><strong>Requesty.ai</strong> and <strong>Google (Gemini)</strong> — generate the AI texts from the requests described above.</li>
+  <li><strong>Google Play services</strong> — geofencing, activity recognition, Play Integrity checks and in-app updates. Subject to Google's privacy policy.</li>
+  <li><strong>Sentry.io</strong> — crash and error reporting. Subject to Sentry's privacy policy.</li>
+  <li><strong>GitHub</strong> — hosts published feedback reports. Subject to GitHub's privacy policy.</li>
+  <li><strong>OpenStreetMap</strong> — map tiles in the location picker.</li>
 </ul>
+<p>The app has no advertising and no usage analytics, and no data is sold.</p>
 
 <h2>Data deletion</h2>
-<p>Uninstalling the app removes all locally stored habit data. No account deletion is necessary because no account is created.</p>
+<p>Uninstalling the app, or clearing its storage, deletes everything stored on your phone. It does not delete the token record, published feedback or crash reports, which the developer deletes on request. Requests go through GitHub issues, which need a free GitHub account.</p>
+<p>To have your token record removed:</p>
+<ol>
+  <li>Note the token ID shown in the app under Settings → cloud ai settings (it starts with <code>ur1_</code>). The app is the only place it is shown, so do this before uninstalling.</li>
+  <li>Uninstall the app. While it is installed it registers again, creating a new record, the next time it needs the AI service.</li>
+  <li>Open an issue at <a href="https://github.com/alexsiri7/un-reminder/issues">github.com/alexsiri7/un-reminder/issues</a> that includes the token ID. The token ID is not a secret, but GitHub issues are public, so it and your request will be visible to others.</li>
+</ol>
+<p>To have published feedback or crash reports removed, open an issue there naming the feedback issue, or the date and app version of the crash.</p>
 
 <h2>Contact</h2>
-<p>Questions about this policy can be directed to the developer via GitHub Issues on the project repository.</p>
+<p>Questions about this policy, and requests to delete data, can be sent to the developer by opening an issue (a free GitHub account is needed) at <a href="https://github.com/alexsiri7/un-reminder/issues">github.com/alexsiri7/un-reminder/issues</a>.</p>
 </body>
 </html>
