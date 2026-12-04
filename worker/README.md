@@ -63,7 +63,11 @@ npm run tokens -- disable <id>          # revoke: the token answers 401 from the
 npm run tokens -- enable <id>
 npm run tokens -- caps <id> --daily-cap-cents 50   # replace the token's cap overrides; omitted ⇒ default
 npx wrangler kv key list --binding UR_SPEND --remote --prefix user:<id>:   # one token's spend counters
+npx wrangler kv key delete --binding UR_TOKENS --remote token:<id>   # erase a record on a user's deletion request
 ```
+
+A token record has no expiry, and the privacy policy (`docs/privacy.html`) promises users that it is
+deleted when they ask, by the token id the app shows them; `disable` alone does not honour that.
 
 `<id>` is the 16-hex-character middle part of the token; the app shows the stored token's
 `ur1_<id>` prefix so a user can tell you which one to revoke without revealing the secret.
@@ -240,6 +244,15 @@ after the token is stored; if that write fails the registration still succeeds, 
 one short, and the failure is reported to Sentry. Every registration
 and every body, verdict or ceiling rejection is reported to Sentry (`component: register`) with its
 reason; the token never is.
+
+**Accepted risk: one install, several identities.** Registration is not bound to a device or an
+install, so the per-user spend caps do not stop a single Play-verified install from registering
+again and again, each new token starting on fresh per-user counters. This is accepted (#506):
+binding registration to device identity would lock out custom ROMs and rooted devices, which
+requirement 020 chose not to do. The worst case is bounded by the registration limits above (two
+attempts a minute per network, `UR_MAX_REGISTRATIONS_PER_DAY` tokens a day across every install)
+and, for spend, by the service-wide `UR_DAILY_CAP_CENTS` / `UR_MONTHLY_CAP_CENTS` ceilings, which
+every token's spend counts against however many identities it is spread over.
 
 An integrity token spent here cannot be replayed elsewhere: it is bound to this body's hash, and
 Google clears the verdicts of a token decoded twice.
