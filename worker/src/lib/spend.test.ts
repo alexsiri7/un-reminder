@@ -127,10 +127,11 @@ describe('recordSpend', () => {
 
 describe('chargeUsage', () => {
   it('prices usage at the Requesty per-token rates before recording it', async () => {
+    // Asymmetric counts so a swapped COST_PER_INPUT_TOKEN/COST_PER_OUTPUT_TOKEN assignment fails this test.
     const kv = mockKV()
-    await chargeUsage(kv, { inputTokens: 1_000_000, outputTokens: 1_000_000 }, ID, 'habit-fields')
+    await chargeUsage(kv, { inputTokens: 100, outputTokens: 1 }, ID, 'habit-fields')
     const { daily } = await getSpend(kv, ID)
-    expect(daily).toBeCloseTo(COST_PER_INPUT_TOKEN * 1_000_000 + COST_PER_OUTPUT_TOKEN * 1_000_000, 6)
+    expect(daily).toBeCloseTo(COST_PER_INPUT_TOKEN * 100 + COST_PER_OUTPUT_TOKEN * 1, 6)
   })
 
   it.each(['generate-batch', 'habit-fields'] as const)(
