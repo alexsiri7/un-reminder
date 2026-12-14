@@ -2,14 +2,8 @@ package net.interstellarai.unreminder.ui.recent
 
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
-import io.sentry.ScopeCallback
-import io.sentry.Sentry
-import io.sentry.protocol.SentryId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +14,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import net.interstellarai.unreminder.data.export.TriggerHistoryExporter
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.domain.model.ActivityMode
@@ -31,10 +24,8 @@ import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.worker.RandomIntervalWorker
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 
@@ -67,23 +58,12 @@ class RecentTriggersViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun buildViewModel(historyExporter: TriggerHistoryExporter = mockk()) =
-        RecentTriggersViewModel(triggerRepository, habitRepository, workManager, activityRecognitionManager, historyExporter)
+    private fun buildViewModel() =
+        RecentTriggersViewModel(triggerRepository, habitRepository, workManager, activityRecognitionManager)
 
     private fun mockInfo(state: WorkInfo.State, nextMillis: Long): WorkInfo = mockk {
         every { this@mockk.state } returns state
         every { this@mockk.nextScheduleTimeMillis } returns nextMillis
-    }
-
-    @Test
-    fun `a failed history export yields no intent instead of throwing`() = runTest(testDispatcher) {
-        mockkStatic(Sentry::class)
-        every { Sentry.captureException(any(), any<ScopeCallback>()) } returns SentryId.EMPTY_ID
-        val exporter: TriggerHistoryExporter = mockk { coEvery { export() } throws IOException("disk full") }
-
-        assertNull(buildViewModel(exporter).exportHistory())
-
-        unmockkStatic(Sentry::class)
     }
 
     @Test
