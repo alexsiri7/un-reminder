@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.NotificationStyle
 import net.interstellarai.unreminder.domain.model.TriggerStatus
 import org.junit.After
@@ -256,7 +257,7 @@ class TriggerDaoTest {
         val habitId = insertHabit("hUnanswered")
         val id = insertTrigger(habitId, TriggerStatus.FIRED, midnightMillis)
 
-        triggerDao.markExpiredIfUnanswered(id)
+        triggerDao.markExpiredIfUnanswered(id, 0L)
 
         assertEquals(TriggerStatus.EXPIRED, triggerDao.getById(id)?.status)
     }
@@ -269,8 +270,8 @@ class TriggerDaoTest {
         val completedId = insertTrigger(habitId, TriggerStatus.COMPLETED, midnightMillis)
         val dismissedId = insertTrigger(habitId, TriggerStatus.DISMISSED, midnightMillis)
 
-        triggerDao.markExpiredIfUnanswered(completedId)
-        triggerDao.markExpiredIfUnanswered(dismissedId)
+        triggerDao.markExpiredIfUnanswered(completedId, 0L)
+        triggerDao.markExpiredIfUnanswered(dismissedId, 0L)
 
         assertEquals(TriggerStatus.COMPLETED, triggerDao.getById(completedId)?.status)
         assertEquals(TriggerStatus.DISMISSED, triggerDao.getById(dismissedId)?.status)
@@ -281,7 +282,7 @@ class TriggerDaoTest {
         val habitId = insertHabit("hGuardFired")
         val id = insertTrigger(habitId, TriggerStatus.FIRED, midnightMillis)
 
-        val changed = triggerDao.updateStatusIf(id, "COMPLETED", listOf("FIRED", "OPENED"))
+        val changed = triggerDao.updateStatusIf(id, "COMPLETED", listOf("FIRED", "OPENED"), 0L)
 
         assertEquals(1, changed)
         assertEquals(TriggerStatus.COMPLETED, triggerDao.getById(id)?.status)
@@ -292,7 +293,7 @@ class TriggerDaoTest {
         val habitId = insertHabit("hGuardOpened")
         val id = insertTrigger(habitId, TriggerStatus.OPENED, midnightMillis)
 
-        val changed = triggerDao.updateStatusIf(id, "COMPLETED", listOf("FIRED", "OPENED"))
+        val changed = triggerDao.updateStatusIf(id, "COMPLETED", listOf("FIRED", "OPENED"), 0L)
 
         assertEquals(1, changed)
         assertEquals(TriggerStatus.COMPLETED, triggerDao.getById(id)?.status)
@@ -303,7 +304,7 @@ class TriggerDaoTest {
         val habitId = insertHabit("hGuardOpenedDismiss")
         val id = insertTrigger(habitId, TriggerStatus.OPENED, midnightMillis)
 
-        val changed = triggerDao.updateStatusIf(id, "DISMISSED", listOf("FIRED"))
+        val changed = triggerDao.updateStatusIf(id, "DISMISSED", listOf("FIRED"), 0L)
 
         assertEquals(0, changed)
         assertEquals(TriggerStatus.OPENED, triggerDao.getById(id)?.status)
@@ -314,7 +315,7 @@ class TriggerDaoTest {
         val habitId = insertHabit("hGuardResolved")
         val id = insertTrigger(habitId, TriggerStatus.COMPLETED, midnightMillis)
 
-        val changed = triggerDao.updateStatusIf(id, "DISMISSED", listOf("FIRED"))
+        val changed = triggerDao.updateStatusIf(id, "DISMISSED", listOf("FIRED"), 0L)
 
         assertEquals(0, changed)
         assertEquals(TriggerStatus.COMPLETED, triggerDao.getById(id)?.status)
@@ -327,8 +328,8 @@ class TriggerDaoTest {
         val withoutVideo = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
         val url = "https://www.youtube.com/results?search_query=C+major+vocal+scale"
 
-        triggerDao.updateFired(withVideo, TriggerStatus.FIRED.name, midnightMillis, habitId, "Sing the scale", url, NotificationStyle.SPRITE.name, null, null)
-        triggerDao.updateFired(withoutVideo, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, null, null)
+        triggerDao.updateFired(withVideo, TriggerStatus.FIRED.name, midnightMillis, habitId, "Sing the scale", url, NotificationStyle.SPRITE.name, null, null, ActivityMode.SITTING.name, 0, null)
+        triggerDao.updateFired(withoutVideo, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, null, null, ActivityMode.SITTING.name, 0, null)
 
         val fired = triggerDao.getById(withVideo)
         assertEquals("Sing the scale", fired?.generatedPrompt)
@@ -342,8 +343,8 @@ class TriggerDaoTest {
         val bigPicture = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
         val textOnly = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
 
-        triggerDao.updateFired(bigPicture, TriggerStatus.FIRED.name, midnightMillis + 2_000L, habitId, "Breathe", null, NotificationStyle.BIG_PICTURE.name, null, null)
-        triggerDao.updateFired(textOnly, TriggerStatus.FIRED.name, midnightMillis + 1_000L, habitId, "Stretch", null, NotificationStyle.TEXT_ONLY.name, null, null)
+        triggerDao.updateFired(bigPicture, TriggerStatus.FIRED.name, midnightMillis + 2_000L, habitId, "Breathe", null, NotificationStyle.BIG_PICTURE.name, null, null, ActivityMode.SITTING.name, 0, null)
+        triggerDao.updateFired(textOnly, TriggerStatus.FIRED.name, midnightMillis + 1_000L, habitId, "Stretch", null, NotificationStyle.TEXT_ONLY.name, null, null, ActivityMode.SITTING.name, 0, null)
 
         assertEquals(NotificationStyle.BIG_PICTURE, triggerDao.getById(bigPicture)?.style)
         assertEquals(NotificationStyle.TEXT_ONLY, triggerDao.getById(textOnly)?.style)
@@ -355,8 +356,8 @@ class TriggerDaoTest {
         val tagged = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
         val untagged = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
 
-        triggerDao.updateFired(tagged, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, "wizard_starry_robe", null)
-        triggerDao.updateFired(untagged, TriggerStatus.FIRED.name, midnightMillis, habitId, "Stretch", null, NotificationStyle.SPRITE.name, null, null)
+        triggerDao.updateFired(tagged, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, "wizard_starry_robe", null, ActivityMode.SITTING.name, 0, null)
+        triggerDao.updateFired(untagged, TriggerStatus.FIRED.name, midnightMillis, habitId, "Stretch", null, NotificationStyle.SPRITE.name, null, null, ActivityMode.SITTING.name, 0, null)
 
         assertEquals("wizard_starry_robe", triggerDao.getById(tagged)?.spriteTag)
         assertNull(triggerDao.getById(untagged)?.spriteTag)
@@ -368,10 +369,47 @@ class TriggerDaoTest {
         val fromPool = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
         val fallback = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
 
-        triggerDao.updateFired(fromPool, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, null, 77L)
-        triggerDao.updateFired(fallback, TriggerStatus.FIRED.name, midnightMillis, habitId, "Stretch", null, NotificationStyle.SPRITE.name, null, null)
+        triggerDao.updateFired(fromPool, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, null, 77L, ActivityMode.SITTING.name, 0, null)
+        triggerDao.updateFired(fallback, TriggerStatus.FIRED.name, midnightMillis, habitId, "Stretch", null, NotificationStyle.SPRITE.name, null, null, ActivityMode.SITTING.name, 0, null)
 
         assertEquals(77L, triggerDao.getById(fromPool)?.variationId)
         assertNull(triggerDao.getById(fallback)?.variationId)
+    }
+
+    @Test
+    fun `updateFired stores the activity mode, dedication level and location`() = runTest {
+        val habitId = insertHabit("hContext")
+        val atPlace = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
+        val nowhere = triggerDao.insert(TriggerEntity(scheduledAt = Instant.ofEpochMilli(midnightMillis)))
+
+        triggerDao.updateFired(atPlace, TriggerStatus.FIRED.name, midnightMillis, habitId, "Breathe", null, NotificationStyle.SPRITE.name, null, null, ActivityMode.WALKING.name, 3, 9L)
+        triggerDao.updateFired(nowhere, TriggerStatus.FIRED.name, midnightMillis, habitId, "Stretch", null, NotificationStyle.SPRITE.name, null, null, ActivityMode.TRANSPORT.name, 0, null)
+
+        val fired = triggerDao.getById(atPlace)
+        assertEquals(ActivityMode.WALKING, fired?.activityMode)
+        assertEquals(3, fired?.dedicationLevel)
+        assertEquals(9L, fired?.locationId)
+        assertEquals(ActivityMode.TRANSPORT, triggerDao.getById(nowhere)?.activityMode)
+        assertNull(triggerDao.getById(nowhere)?.locationId)
+    }
+
+    @Test
+    fun `an outcome write stamps when it was recorded and a refused one does not`() = runTest {
+        val habitId = insertHabit("hOutcomeAt")
+        val answered = insertTrigger(habitId, TriggerStatus.FIRED, midnightMillis)
+        val resolved = insertTrigger(habitId, TriggerStatus.FIRED, midnightMillis)
+        val expired = insertTrigger(habitId, TriggerStatus.FIRED, midnightMillis)
+        val dismissed = insertTrigger(habitId, TriggerStatus.SCHEDULED, midnightMillis)
+
+        triggerDao.updateStatusIf(answered, "COMPLETED", listOf("FIRED", "OPENED"), midnightMillis + 1_000L)
+        triggerDao.updateStatusIf(resolved, "OPENED", listOf("FIRED"), midnightMillis + 2_000L)
+        triggerDao.updateStatusIf(resolved, "DISMISSED", listOf("FIRED"), midnightMillis + 3_000L)
+        triggerDao.markExpiredIfUnanswered(expired, midnightMillis + 4_000L)
+        triggerDao.updateStatus(dismissed, "DISMISSED", midnightMillis + 5_000L)
+
+        assertEquals(Instant.ofEpochMilli(midnightMillis + 1_000L), triggerDao.getById(answered)?.outcomeAt)
+        assertEquals(Instant.ofEpochMilli(midnightMillis + 2_000L), triggerDao.getById(resolved)?.outcomeAt)
+        assertEquals(Instant.ofEpochMilli(midnightMillis + 4_000L), triggerDao.getById(expired)?.outcomeAt)
+        assertEquals(Instant.ofEpochMilli(midnightMillis + 5_000L), triggerDao.getById(dismissed)?.outcomeAt)
     }
 }

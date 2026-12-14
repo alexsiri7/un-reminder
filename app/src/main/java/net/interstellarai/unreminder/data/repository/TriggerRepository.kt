@@ -2,6 +2,7 @@ package net.interstellarai.unreminder.data.repository
 
 import net.interstellarai.unreminder.data.db.TriggerDao
 import net.interstellarai.unreminder.data.db.TriggerEntity
+import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.NotificationStyle
 import net.interstellarai.unreminder.domain.model.TriggerStatus
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,9 @@ class TriggerRepository @Inject constructor(
         style: NotificationStyle,
         spriteTag: String?,
         variationId: Long?,
+        activityMode: ActivityMode,
+        dedicationLevel: Int,
+        locationId: Long?,
     ) {
         triggerDao.updateFired(
             id = id,
@@ -46,6 +50,9 @@ class TriggerRepository @Inject constructor(
             style = style.name,
             spriteTag = spriteTag,
             variationId = variationId,
+            activityMode = activityMode.name,
+            dedicationLevel = dedicationLevel,
+            locationId = locationId,
         )
     }
 
@@ -55,7 +62,7 @@ class TriggerRepository @Inject constructor(
      * through [recordOutcome].
      */
     suspend fun updateOutcome(id: Long, status: TriggerStatus) {
-        triggerDao.updateStatus(id, status.name)
+        triggerDao.updateStatus(id, status.name, nowMillis())
     }
 
     /**
@@ -70,11 +77,11 @@ class TriggerRepository @Inject constructor(
             TriggerStatus.SCHEDULED, TriggerStatus.FIRED, TriggerStatus.EXPIRED ->
                 throw IllegalArgumentException("$status is not a user outcome")
         }
-        return triggerDao.updateStatusIf(id, status.name, allowedFrom.map { it.name }) > 0
+        return triggerDao.updateStatusIf(id, status.name, allowedFrom.map { it.name }, nowMillis()) > 0
     }
 
     suspend fun expireIfUnanswered(id: Long) {
-        triggerDao.markExpiredIfUnanswered(id)
+        triggerDao.markExpiredIfUnanswered(id, nowMillis())
     }
 
     suspend fun deleteScheduledOlderThan(cutoff: Instant) =
@@ -110,6 +117,8 @@ class TriggerRepository @Inject constructor(
 
     fun hasCompletedAnythingToday(): Flow<Boolean> =
         triggerDao.countAnyCompletionsSince(startOfTodayMillis()).map { it > 0 }
+
+    private fun nowMillis(): Long = Instant.now().toEpochMilli()
 
     private fun currentZoneOffsetMillis(): Long =
         ZoneId.systemDefault().rules.getOffset(Instant.now()).totalSeconds * 1000L

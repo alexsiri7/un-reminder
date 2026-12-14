@@ -64,6 +64,14 @@ class Converters {
         NotificationStyle.entries.firstOrNull { it.name == value }
 
     @TypeConverter
+    fun fromActivityMode(value: ActivityMode?): String? = value?.name
+
+    /** A mode this build does not know reads back as null, the same as a pre-migration row. */
+    @TypeConverter
+    fun toActivityMode(value: String?): ActivityMode? =
+        ActivityMode.entries.firstOrNull { it.name == value }
+
+    @TypeConverter
     fun fromDescriptionLadder(list: List<String>?): String? =
         list?.let { JSONArray(it).toString() }
 

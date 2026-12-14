@@ -124,6 +124,9 @@ class TriggerPipeline @Inject constructor(
                 style = style,
                 spriteTag = resolvedPrompt.spriteTag,
                 variationId = resolvedPrompt.variationId,
+                activityMode = mode,
+                dedicationLevel = habit.dedicationLevel,
+                locationId = firedAtLocation(habit, locationIds),
             )
 
             notificationHelper.postTriggerNotification(
@@ -148,6 +151,17 @@ class TriggerPipeline @Inject constructor(
             }
             triggerRepository.updateOutcome(triggerId, TriggerStatus.DISMISSED)
         }
+    }
+
+    /**
+     * The saved place this nudge fired at: one the habit is tied to when it has any, else any
+     * place the user is at. Smallest id, so a stay at overlapping places records one stably.
+     */
+    private suspend fun firedAtLocation(habit: HabitEntity, locationIds: Set<Long>): Long? {
+        if (locationIds.isEmpty()) return null
+        val habitPlaces = habitRepository.getLocationIds(habit.id)
+        val candidates = if (habitPlaces.isEmpty()) locationIds else locationIds intersect habitPlaces.toSet()
+        return candidates.minOrNull()
     }
 
     /** Only one unanswered nudge may stand at a time (#369). */

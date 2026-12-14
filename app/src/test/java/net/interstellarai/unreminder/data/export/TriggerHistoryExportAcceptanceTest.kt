@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.core.content.FileProvider
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
@@ -45,7 +46,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,8 +57,7 @@ import java.time.LocalTime
 
 /**
  * Acceptance tests for the trigger-history requirement "The full history can be exported"
- * (spec change #591), one per scenario. They are ignored until #593 implements the export;
- * that change removes the annotations.
+ * (spec change #591), one per scenario.
  */
 @RunWith(RobolectricTestRunner::class)
 class TriggerHistoryExportAcceptanceTest {
@@ -74,6 +73,7 @@ class TriggerHistoryExportAcceptanceTest {
 
     @Before
     fun setUp() {
+        forgetFileProviderRoots()
         db = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -92,7 +92,6 @@ class TriggerHistoryExportAcceptanceTest {
     @After
     fun tearDown() { db.close() }
 
-    @Ignore("Acceptance test for #591; fails until #593 implements the export")
     @Test
     fun `Exporting a long history`() {
         val outcomes = listOf(
@@ -138,7 +137,6 @@ class TriggerHistoryExportAcceptanceTest {
         assertEquals(seeded, exported)
     }
 
-    @Ignore("Acceptance test for #591; fails until #593 implements the export")
     @Test
     fun `No coordinates leave the phone`() = runBlocking {
         val gymId = db.locationDao().insert(LocationEntity(name = "Gym", lat = 51.5074, lng = -0.1278))
@@ -166,7 +164,6 @@ class TriggerHistoryExportAcceptanceTest {
         assertFalse(text.contains("-0.1278"))
     }
 
-    @Ignore("Acceptance test for #591; fails until #593 implements the export")
     @Test
     fun `Nothing recorded yet`() = runBlocking {
         db.habitDao().insert(HabitEntity(name = "read"))
@@ -223,6 +220,15 @@ class TriggerHistoryExportAcceptanceTest {
             levelDescriptionRepository = mockk(relaxed = true),
             widgetRefresher = mockk(relaxUnitFun = true),
         )
+    }
+
+    /**
+     * FileProvider caches its roots per authority in a static map, while Robolectric gives each
+     * test its own cache dir; without this every test after the first resolves the stale one.
+     */
+    private fun forgetFileProviderRoots() {
+        val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+        (cache.get(null) as MutableMap<*, *>).clear()
     }
 
     private fun exportedJson(intent: Intent): JSONObject = exportedFile(intent).second

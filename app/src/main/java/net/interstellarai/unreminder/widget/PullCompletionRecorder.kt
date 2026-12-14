@@ -37,6 +37,7 @@ class PullCompletionRecorder @Inject constructor(
                 firedAt = now,
                 status = TriggerStatus.COMPLETED,
                 source = source,
+                outcomeAt = now,
             )
         )
         try {
