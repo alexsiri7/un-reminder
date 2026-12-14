@@ -217,6 +217,8 @@ A scheduled notification event.
 - `location_id` — nullable; the saved place the user was at when it fired (one the habit is tied to, if any). An id, not a foreign key: the location may be deleted. Null away from every saved place and on rows fired before it was recorded.
 - `outcome_at` — nullable; when the current outcome was recorded; null while unanswered and on rows answered before it was recorded.
 
+The recent list can export every recorded trigger, with the current habits and windows, as one JSON file through the share sheet. Places go out by name, never as coordinates.
+
 ### Location
 A named geofence the user has registered. Each location has:
 - `id`
