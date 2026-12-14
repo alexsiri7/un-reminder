@@ -13,6 +13,7 @@ import net.interstellarai.unreminder.service.notification.NotificationHelper
 import net.interstellarai.unreminder.service.sentry.applyOptions
 import net.interstellarai.unreminder.service.sentry.shouldInitSentry
 import net.interstellarai.unreminder.service.worker.GenerationVersionWorker
+import net.interstellarai.unreminder.service.worker.TriggerHistoryUploadWorker
 import net.interstellarai.unreminder.service.worker.IntegrityTokenProvider
 import net.interstellarai.unreminder.worker.EveningInvitationScheduler
 import net.interstellarai.unreminder.worker.RandomIntervalWorker
@@ -67,6 +68,8 @@ class UnReminderApp : Application(), Configuration.Provider {
         TriggerWatchdogWorker.enqueue(this)
         // Daily (KEEP): regenerates pools left behind by a Worker generation version bump.
         GenerationVersionWorker.enqueue(this)
+        // Daily (KEEP): uploads the trigger history; the Settings switch is read when it runs.
+        TriggerHistoryUploadWorker.enqueue(workManager)
         // Re-register all geofences on every launch. Android clears geofences on app update,
         // force-stop, or data clear; re-registering with INITIAL_TRIGGER_ENTER gives back the
         // enter transitions, and the reconciliation that follows corrects the set for the ones

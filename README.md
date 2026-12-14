@@ -220,7 +220,7 @@ A scheduled notification event.
 - `location_id` — nullable; the saved place the user was at when it fired (one the habit is tied to, if any). An id, not a foreign key: the location may be deleted. Null away from every saved place and on rows fired before it was recorded.
 - `outcome_at` — nullable; when the current outcome was recorded; null while unanswered and on rows answered before it was recorded.
 
-The recent list can export every recorded trigger, with the current habits and windows, as one JSON file through the share sheet. Places go out by name, never as coordinates.
+Once a day, when online, `TriggerHistoryUploadWorker` uploads every trigger recorded or answered since its last successful upload (all of them on the first), with the current habits and windows, to the Worker's `POST /v1/history`. Places go out by name, never as coordinates. Settings has the on/off switch (on by default) and shows when the history last uploaded.
 
 ### Location
 A named geofence the user has registered. Each location has:
@@ -383,7 +383,7 @@ from the pool, not from a fresh generation.
 - `ACCESS_FINE_LOCATION`
 - `ACCESS_BACKGROUND_LOCATION` (requested separately after fine location grant, with clear in-app explanation of why)
 - `FOREGROUND_SERVICE` for the geofence service if needed.
-- `INTERNET` — used for: map tile downloads for the location picker (OpenStreetMap; the map opens at the last known position, so tile requests reveal the approximate area and the IP address); requests to the shared AI Worker — one-time install registration (device label and Play Integrity token; the Worker stores the device label with the token record), notification-text generation (habit title, chosen activities and personal context), AI autofill (habit title) and a generation-version check; optional, user-initiated feedback, which the developer's feedback service publishes as a public GitHub issue (description, optional annotated screenshot, device details and a redacted log tail); and crash report uploads to Sentry (no habit text, personal context or location coordinates included; breadcrumbs carry the detected activity label and internal habit/location IDs). `docs/privacy.html` is the authoritative description of what each request carries.
+- `INTERNET` — used for: map tile downloads for the location picker (OpenStreetMap; the map opens at the last known position, so tile requests reveal the approximate area and the IP address); requests to the shared AI Worker — one-time install registration (device label and Play Integrity token; the Worker stores the device label with the token record), notification-text generation (habit title, chosen activities and personal context), AI autofill (habit title), a generation-version check and the daily trigger-history upload (habit and place names, outcomes and notification texts; no coordinates); optional, user-initiated feedback, which the developer's feedback service publishes as a public GitHub issue (description, optional annotated screenshot, device details and a redacted log tail); and crash report uploads to Sentry (no habit text, personal context or location coordinates included; breadcrumbs carry the detected activity label and internal habit/location IDs). `docs/privacy.html` is the authoritative description of what each request carries.
 
 ---
 

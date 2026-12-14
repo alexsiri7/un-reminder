@@ -79,13 +79,13 @@ class RequestyProxyClient @Inject constructor(
         return send(path, body, workerUrl, token, integrityTokenProvider.token(sha256Hex(body)))
     }
 
-    /** [integrity] must have been bound to the hash of exactly [body]. */
+    /** [integrity] must have been bound to the hash of exactly [body]; null on a route that checks none. */
     private fun send(
         path: String,
         body: String,
         workerUrl: String,
         token: String?,
-        integrity: IntegrityTokenResult,
+        integrity: IntegrityTokenResult?,
     ): JSONObject {
         val request = Request.Builder()
             .url("${workerUrl.trimEnd('/')}/$path")
@@ -142,6 +142,14 @@ class RequestyProxyClient @Inject constructor(
         }
         val json = send("v1/register", body, workerUrl, token = null, integrity)
         Registration(token = json.getString("token"))
+    }
+
+    /**
+     * Stores [history] under this install's token (worker/src/routes/history.ts). The route checks
+     * no Play Integrity, so none is requested.
+     */
+    suspend fun uploadHistory(history: JSONObject, workerUrl: String, workerToken: String) {
+        withContext(Dispatchers.IO) { send("v1/history", history.toString(), workerUrl, workerToken, integrity = null) }
     }
 
     suspend fun habitFields(

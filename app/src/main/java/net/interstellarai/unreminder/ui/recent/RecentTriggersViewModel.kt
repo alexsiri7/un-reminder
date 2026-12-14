@@ -1,6 +1,5 @@
 package net.interstellarai.unreminder.ui.recent
 
-import android.content.Intent
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,14 +7,12 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.data.db.TriggerEntity
-import net.interstellarai.unreminder.data.export.TriggerHistoryExporter
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.domain.model.ActivityResolution
 import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.worker.RandomIntervalWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.sentry.Sentry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +35,6 @@ class RecentTriggersViewModel @Inject constructor(
     habitRepository: HabitRepository,
     workManager: WorkManager,
     activityRecognitionManager: ActivityRecognitionManager,
-    private val historyExporter: TriggerHistoryExporter,
 ) : ViewModel() {
 
     val triggers: StateFlow<List<TriggerWithHabit>> = combine(
@@ -82,16 +78,6 @@ class RecentTriggersViewModel @Inject constructor(
     val activity: StateFlow<ActivityResolution> = activityRecognitionManager.lastObservation
         .map { activityRecognitionManager.resolve() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), activityRecognitionManager.resolve())
-
-    /** The share-sheet intent carrying the full history, or null when writing it failed. */
-    suspend fun exportHistory(): Intent? = try {
-        historyExporter.export()
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
-        Log.e(TAG, "History export failed", e)
-        Sentry.captureException(e) { scope -> scope.setTag("component", "history-export") }
-        null
-    }
 
     private companion object {
         private const val TAG = "RecentTriggersVM"

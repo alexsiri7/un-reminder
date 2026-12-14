@@ -210,6 +210,22 @@ fun SettingsScreen(
             Spacer(Modifier.height(Dimens.xxl))
 
             SettingsSection(
+                label = "history upload",
+                modifier = Modifier.padding(horizontal = Dimens.xxl),
+            ) {
+                ToggleRow(
+                    title = "Upload history daily",
+                    subtitle = uiState.historyLastUploadedAt
+                        ?.let { "last uploaded ${it.atZone(ZoneId.systemDefault()).format(DateTimeFormat)}" }
+                        ?: "not uploaded yet",
+                    checked = uiState.historyUploadEnabled,
+                    onCheckedChange = viewModel::setHistoryUploadEnabled,
+                )
+            }
+
+            Spacer(Modifier.height(Dimens.xxl))
+
+            SettingsSection(
                 label = "cloud ai (optional)",
                 modifier = Modifier.padding(horizontal = Dimens.xxl),
             ) {
@@ -314,6 +330,7 @@ fun SettingsScreen(
 }
 
 private val ClockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val DateTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d \u00b7 HH:mm")
 
 @Composable
 private fun SettingsSection(

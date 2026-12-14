@@ -20,9 +20,16 @@ interface TriggerDao {
     @Query("SELECT * FROM triggers WHERE status != 'SCHEDULED' ORDER BY scheduled_at DESC LIMIT :limit")
     fun getRecentTriggers(limit: Int = 20): Flow<List<TriggerEntity>>
 
-    /** Every recorded trigger: the recent list without its limit. Backs the history export. */
+    /** Every recorded trigger: the recent list without its limit. The first history upload sends these. */
     @Query("SELECT * FROM triggers WHERE status != 'SCHEDULED' ORDER BY scheduled_at ASC")
     suspend fun getAllRecorded(): List<TriggerEntity>
+
+    /**
+     * Recorded triggers fired or answered at or after [sinceMillis]. Every write to a recorded
+     * trigger stamps fired_at or outcome_at, so this is everything changed since then.
+     */
+    @Query("SELECT * FROM triggers WHERE status != 'SCHEDULED' AND (fired_at >= :sinceMillis OR outcome_at >= :sinceMillis) ORDER BY scheduled_at ASC")
+    suspend fun getRecordedChangedSince(sinceMillis: Long): List<TriggerEntity>
 
     @Query("SELECT * FROM triggers WHERE status = 'SCHEDULED' AND scheduled_at >= :fromMillis AND scheduled_at < :toMillis")
     suspend fun getScheduledForRange(fromMillis: Long, toMillis: Long): List<TriggerEntity>

@@ -64,6 +64,26 @@ class TriggerDaoTest {
     private fun utcMillis(isoInstant: String): Long = Instant.parse(isoInstant).toEpochMilli()
 
     @Test
+    fun `getRecordedChangedSince returns triggers fired or answered since, and nothing older or unfired`() = runTest {
+        val since = Instant.parse("2026-12-10T12:00:00Z")
+        fun row(status: TriggerStatus, firedAt: String?, outcomeAt: String?) = TriggerEntity(
+            scheduledAt = Instant.parse("2026-12-09T00:00:00Z"),
+            status = status,
+            firedAt = firedAt?.let(Instant::parse),
+            outcomeAt = outcomeAt?.let(Instant::parse),
+        )
+        val firedSince = triggerDao.insert(row(TriggerStatus.FIRED, "2026-12-10T12:00:00Z", null))
+        val answeredSince = triggerDao.insert(row(TriggerStatus.COMPLETED, "2026-12-10T08:00:00Z", "2026-12-10T13:00:00Z"))
+        triggerDao.insert(row(TriggerStatus.DISMISSED, "2026-12-10T08:00:00Z", "2026-12-10T11:59:59Z"))
+        triggerDao.insert(row(TriggerStatus.COMPLETED, null, null))
+        triggerDao.insert(row(TriggerStatus.SCHEDULED, null, null).copy(scheduledAt = Instant.parse("2026-12-11T00:00:00Z")))
+
+        val changed = triggerDao.getRecordedChangedSince(since.toEpochMilli()).map { it.id }
+
+        assertEquals(setOf(firedSince, answeredSince), changed.toSet())
+    }
+
+    @Test
     fun `countDailyCompletionsSince excludes DISMISSED triggers`() = runTest {
         // With buggy SQL: COUNT=1 >= 1 → would exceed daily limit.
         // With fixed SQL: COUNT=0 → DISMISSED does not consume quota.
