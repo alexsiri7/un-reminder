@@ -26,7 +26,7 @@ The recent list SHALL show when the next scheduled check will run, or that none 
 
 ### Requirement: The history uploads itself every day
 
-The app SHALL upload its trigger history to the Worker at least once a day without any action from the user, sending every trigger recorded or changed since the last successful upload, and on the first upload every trigger it holds. Each trigger SHALL carry its habit name, scheduled time, fired time, outcome, the time the outcome was recorded, whether it came from a time window or an arrival, the location name if any, the resolved activity mode, the dedication level at fire time, the text shown and the presentation style. Each upload SHALL also carry every habit's name, current dedication level, active flag, daily limit and cooldown, and every time window's times and days. Location coordinates SHALL NOT be uploaded. A failed upload SHALL be retried, and nothing SHALL be lost when the phone is offline for several days. Settings SHALL show when the history last uploaded and SHALL offer a switch to turn uploading off, on by default. The privacy page SHALL describe what is uploaded.
+The app SHALL upload its trigger history to the Worker at least once a day without any action from the user, sending every trigger recorded or changed since the last successful upload, and on the first upload every trigger it holds. Each upload SHALL also carry every habit's name, current dedication level, active flag, daily limit and cooldown, and every time window's times and days. A failed upload SHALL be retried, and nothing SHALL be lost when the phone is offline for several days.
 
 #### Scenario: A normal day
 - GIVEN the phone was online and the app fired 4 triggers yesterday
@@ -39,11 +39,19 @@ The app SHALL upload its trigger history to the Worker at least once a day witho
 - WHEN it comes back online
 - THEN the next upload sends every trigger from those three days
 
+### Requirement: Each uploaded trigger carries its details but no coordinates
+
+Each uploaded trigger SHALL carry its habit name, scheduled time, fired time, outcome, the time the outcome was recorded, whether it came from a time window or an arrival, the location name if any, the resolved activity mode, the dedication level at fire time, the text shown and the presentation style. Location coordinates SHALL NOT be uploaded.
+
 #### Scenario: No coordinates leave the phone
 - GIVEN triggers fired on arrival at a saved location
 - WHEN they are uploaded
 - THEN each carries the location's name
 - AND the upload contains no latitude or longitude
+
+### Requirement: The user controls and can see the upload
+
+Settings SHALL show when the history last uploaded and SHALL offer a switch to turn uploading off, on by default. The privacy page SHALL describe what is uploaded.
 
 #### Scenario: Uploading turned off
 - GIVEN the user turned uploading off in Settings
