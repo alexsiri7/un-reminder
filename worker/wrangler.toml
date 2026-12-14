@@ -46,6 +46,11 @@ id      = "ba35d7eb3c4b4e46b18707a20ce89d1e"
 binding = "UR_TOKENS"
 id      = "36a652c2b86c45aebe8bf476560268d2"
 
+# UR_HISTORY holds each token's uploaded trigger history (src/lib/history.ts). It has no id yet:
+# `wrangler deploy` creates the namespace on first deploy; pin the created id here afterwards.
+[[kv_namespaces]]
+binding = "UR_HISTORY"
+
 [[ratelimits]]
 name         = "REQUEST_LIMITER"
 namespace_id = "1001"

@@ -5,6 +5,8 @@ export interface Env {
   UR_SPEND: KVNamespace
   // KV namespace of per-user auth tokens: `token:<id>` → salted-hash record (src/lib/tokens.ts)
   UR_TOKENS: KVNamespace
+  // KV namespace of uploaded trigger history: `<id>:triggers:<YYYY-MM>` and `<id>:latest` (src/lib/history.ts)
+  UR_HISTORY: KVNamespace
   // Rate limit binding
   REQUEST_LIMITER: RateLimit
   // The tighter per-network limit on POST /v1/register, where every attempt can cost a decode
