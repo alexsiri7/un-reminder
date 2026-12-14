@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The user wants to see what the app has been asking, in which words, and how each ask ended — for reflection and for spotting when something is wrong — without leaving the app or reading logs. The user also wants to take the full history out of the app, so that it can be analysed elsewhere, for example by Claude.
+The user wants to see what the app has been asking, in which words, and how each ask ended — for reflection and for spotting when something is wrong — without leaving the app or reading logs. The user also wants Claude to know how each ask ended without the user having to export or report anything, so the history reaches the Worker on its own.
 
 ## Requirements
 
@@ -24,30 +24,42 @@ The recent list SHALL show when the next scheduled check will run, or that none 
 - WHEN the recent list is shown
 - THEN it reads "not scheduled"
 
-### Requirement: The full history can be exported
+### Requirement: The history uploads itself every day
 
-The app SHALL let the user export every trigger it has recorded, not only the recent 20, as a single JSON file shared through the Android share sheet. Starting the export SHALL take no more than two taps from the recent list.
+The app SHALL upload its trigger history to the Worker at least once a day without any action from the user, sending every trigger recorded or changed since the last successful upload, and on the first upload every trigger it holds. Each trigger SHALL carry its habit name, scheduled time, fired time, outcome, the time the outcome was recorded, whether it came from a time window or an arrival, the location name if any, the resolved activity mode, the dedication level at fire time, the text shown and the presentation style. Each upload SHALL also carry every habit's name, current dedication level, active flag, daily limit and cooldown, and every time window's times and days. Location coordinates SHALL NOT be uploaded. A failed upload SHALL be retried, and nothing SHALL be lost when the phone is offline for several days. Settings SHALL show when the history last uploaded and SHALL offer a switch to turn uploading off, on by default. The privacy page SHALL describe what is uploaded.
 
-#### Scenario: Exporting a long history
-- GIVEN the app has recorded 500 triggers
-- WHEN the user exports the history from the recent list
-- THEN the share sheet opens with one JSON file holding all 500 triggers, with their outcomes
+#### Scenario: A normal day
+- GIVEN the phone was online and the app fired 4 triggers yesterday
+- WHEN the daily upload runs
+- THEN the Worker holds those 4 triggers with their outcomes
+- AND the user did nothing to make it happen
 
-### Requirement: Each exported trigger carries its details but no coordinates
-
-Each exported trigger SHALL carry its habit name, scheduled time, fired time, outcome, the time the outcome was recorded, whether it came from a time window or an arrival, the location name if any, the resolved activity mode, the dedication level at fire time, the text shown and the presentation style. Location coordinates SHALL NOT be included.
+#### Scenario: Offline for three days
+- GIVEN the phone was offline for three days
+- WHEN it comes back online
+- THEN the next upload sends every trigger from those three days
 
 #### Scenario: No coordinates leave the phone
 - GIVEN triggers fired on arrival at a saved location
-- WHEN the history is exported
-- THEN each of those triggers carries the location's name
-- AND the file contains no latitude or longitude
+- WHEN they are uploaded
+- THEN each carries the location's name
+- AND the upload contains no latitude or longitude
 
-### Requirement: The export can be read on its own
+#### Scenario: Uploading turned off
+- GIVEN the user turned uploading off in Settings
+- WHEN a day passes
+- THEN nothing is uploaded
 
-The export SHALL also include each habit's name, current dedication level, active flag, daily limit and cooldown, and each time window's times and days, so that the file can be read on its own.
+### Requirement: Claude can read the uploaded history
 
-#### Scenario: Nothing recorded yet
-- GIVEN the app has fired no triggers
-- WHEN the user exports the history
-- THEN the file is still produced, with an empty trigger list and the current habits and windows
+The Worker SHALL store each token's uploaded history and let a holder of that token read it back, filtered by date range and by habit, through a route that a Claude session can call. A token SHALL read only its own history.
+
+#### Scenario: Claude reads last week
+- GIVEN a week of uploaded triggers for a token
+- WHEN a session holding that token asks for that week
+- THEN it receives those triggers with their outcomes, and the habits and windows from the latest upload
+
+#### Scenario: Another token
+- GIVEN two tokens with uploaded history
+- WHEN one token asks for history
+- THEN it receives only its own
