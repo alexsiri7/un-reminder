@@ -83,8 +83,8 @@ class TriggerHistoryUploadWorker @AssistedInject constructor(
 
         val startedAt = clock.instant()
         return try {
-            requestyProxyClient.uploadHistory(history(uploadRepository.changedSince()), workerUrl, token)
-            uploadRepository.markUploaded(at = clock.instant(), changedSince = startedAt.minus(OVERLAP))
+            requestyProxyClient.uploadHistory(history(uploadRepository.changedSince(token)), workerUrl, token)
+            uploadRepository.markUploaded(token, at = clock.instant(), changedSince = startedAt.minus(OVERLAP))
             Result.success()
         } catch (e: CancellationException) {
             throw e

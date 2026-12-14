@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -24,6 +25,7 @@ class TriggerHistoryUploadRepository @Inject constructor(
     private val enabledKey = booleanPreferencesKey("history_upload_enabled")
     private val lastUploadedAtKey = longPreferencesKey("history_upload_last_uploaded_at")
     private val changedSinceKey = longPreferencesKey("history_upload_changed_since")
+    private val cursorTokenKey = stringPreferencesKey("history_upload_cursor_token")
 
     private val prefs: Flow<Preferences> = dataStore.data
         .catch { e ->
@@ -44,13 +46,20 @@ class TriggerHistoryUploadRepository @Inject constructor(
         dataStore.edit { p -> p[enabledKey] = enabled }
     }
 
-    /** Triggers changed at or after this instant are still to upload; null until the first upload succeeds. */
-    suspend fun changedSince(): Instant? = prefs.first()[changedSinceKey]?.let(Instant::ofEpochMilli)
+    /**
+     * Triggers changed at or after this instant are still to upload under [token]; null until an
+     * upload under it succeeds. The Worker stores history per token, so a new token starts over.
+     */
+    suspend fun changedSince(token: String): Instant? {
+        val p = prefs.first()
+        return if (p[cursorTokenKey] == token) p[changedSinceKey]?.let(Instant::ofEpochMilli) else null
+    }
 
-    suspend fun markUploaded(at: Instant, changedSince: Instant) {
+    suspend fun markUploaded(token: String, at: Instant, changedSince: Instant) {
         dataStore.edit { p ->
             p[lastUploadedAtKey] = at.toEpochMilli()
             p[changedSinceKey] = changedSince.toEpochMilli()
+            p[cursorTokenKey] = token
         }
     }
 
