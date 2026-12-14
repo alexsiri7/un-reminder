@@ -7,8 +7,7 @@ import { createTokenRecord } from '../scripts/tokenRecord.mjs'
 /**
  * Acceptance tests for the trigger-history requirement "Claude can read the uploaded history"
  * (spec change #600), one per scenario. History goes in through the app's upload route and comes
- * out through the MCP server a Claude session attaches as a connector. They are skipped until
- * #602 implements both; that change removes the skips.
+ * out through the MCP server a Claude session attaches as a connector.
  */
 
 // Each scenario uploads under its own tokens, so no scenario can read another's history.
@@ -134,7 +133,7 @@ describe('reading the uploaded trigger history', () => {
     await seedToken(TOKEN_B, 'friend')
   })
 
-  it.skip('Claude reads last week', async () => {
+  it('Claude reads last week', async () => {
     const before = trigger(1, '2026-11-30T09:00:00+00:00', 'COMPLETED')
     const week = [
       trigger(2, '2026-12-07T09:00:00+00:00', 'COMPLETED'),
@@ -165,7 +164,7 @@ describe('reading the uploaded trigger history', () => {
     expect(byId(reading.triggers)).toMatchObject(week.filter((t) => t.habit === 'read'))
   })
 
-  it.skip('Another token', async () => {
+  it('Another token', async () => {
     const mine = [trigger(1, '2026-12-10T09:00:00+00:00', 'COMPLETED'), trigger(2, '2026-12-11T09:00:00+00:00', 'DISMISSED')]
     const theirs = [trigger(1, '2026-12-10T10:00:00+00:00', 'EXPIRED', 'journal'), trigger(3, '2026-12-12T09:00:00+00:00', 'LATER', 'journal')]
     const habits = (name: string) => [{ name, dedicationLevel: 0, active: true, dailyLimit: 2, cooldownMinutes: 30 }]

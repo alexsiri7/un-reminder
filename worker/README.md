@@ -34,9 +34,12 @@ npm run deploy
 ```bash
 wrangler kv namespace create UR_SPEND    # spend counters
 wrangler kv namespace create UR_TOKENS   # per-user auth tokens
+wrangler kv namespace create UR_HISTORY  # uploaded trigger history
 ```
 
 Copy each returned `id` into `wrangler.toml` under the matching `[[kv_namespaces]]` block.
+`UR_HISTORY` has no `id` there yet: `wrangler deploy` creates a namespace bound without one, so pin
+the id it reports after the first deploy.
 
 ### 2. Set secrets
 
@@ -64,6 +67,8 @@ npm run tokens -- enable <id>
 npm run tokens -- caps <id> --daily-cap-cents 50   # replace the token's cap overrides; omitted ⇒ default
 npx wrangler kv key list --binding UR_SPEND --remote --prefix user:<id>:   # one token's spend counters
 npx wrangler kv key delete --binding UR_TOKENS --remote token:<id>   # erase a record on a user's deletion request
+npx wrangler kv key list --binding UR_HISTORY --remote --prefix <id>:   # the keys of a token's uploaded history
+npx wrangler kv bulk delete --binding UR_HISTORY --remote keys.json   # erase them: a JSON array of the listed names
 ```
 
 A token record has no expiry, and the privacy policy (`docs/privacy.html`) promises users that it is
@@ -189,7 +194,8 @@ model or prompt that produced it. Pricing constants in `src/lib/requesty.ts` fol
 
 The `REQUEST_LIMITER` binding in `wrangler.toml` allows 60 requests a minute per bucket. Every
 route but `/v1/health` is limited by the caller's network — its IPv4 address, or its IPv6 `/64` —
-before the bearer token is checked; the generation routes are limited again by the verified token,
+before the bearer token is checked; the generation and history routes (`/v1/history`, `/mcp`) are
+limited again by the verified token,
 so one token cannot outrun the limit by spreading across addresses. Either answers
 `429 { "error": "Rate limit exceeded" }`. A request without the `CF-Connecting-IP` header
 Cloudflare's edge sets answers `400 { "error": "Missing client address" }`. `POST /v1/register` is
@@ -256,6 +262,51 @@ every token's spend counts against however many identities it is spread over.
 
 An integrity token spent here cannot be replayed elsewhere: it is bound to this body's hash, and
 Google clears the verdicts of a token decoded twice.
+
+### `POST /v1/history`
+
+Stores the trigger history the app uploads. Requires `Authorization: Bearer <token>`; takes no
+Play Integrity token and spends nothing, so it has neither the integrity check nor the spend gate.
+
+**Request body:**
+
+```json
+{
+  "triggers": [{ "id": 42, "habit": "stretch", "scheduledAt": "2026-12-07T08:59:00Z", "firedAt": "2026-12-07T09:00:00+00:00", "outcome": "COMPLETED" }],
+  "habits": [{ "name": "stretch", "dedicationLevel": 2, "active": true }],
+  "windows": [{ "name": "Mornings", "start": "07:00", "end": "10:00" }]
+}
+```
+
+All three arrays are required, possibly empty. Each trigger needs an integer `id` and a parseable
+`scheduledAt`; `firedAt` and `habit`, when present, must be a parseable time and a string. Anything
+else answers `400 { "error": "Invalid history" }` and stores nothing. Otherwise every field is
+stored as sent and the route answers `{ "stored": <number of triggers> }`.
+
+Triggers are upserted by `id` per token, so re-sending a row replaces it rather than duplicating
+it, even when its timestamps now carry another zone offset. Habits and windows are a snapshot: each
+upload replaces the previous one. Storage is `UR_HISTORY` (`src/lib/history.ts`), one key per token
+and UTC month, read and rewritten on each upload, which KV bounds: two uploads for the same token
+and month at once can lose one's rows, a second write to the same key within a second can fail
+(`500`; the upsert makes a retry safe), and a read at another edge location can lag a write by up
+to a minute.
+
+### `POST /mcp`
+
+An MCP server over streamable HTTP that lets a Claude session read the history uploaded under its
+token. It is stateless: every POST carries one JSON-RPC message and gets one JSON response, no
+`Mcp-Session-Id` is issued, and `GET`/`DELETE /mcp` answer `405`. It requires
+`Authorization: Bearer <token>` and reads only that token's history. Attach it from claude.ai as a
+custom connector at `https://<worker host>/mcp` with the request header
+`Authorization: Bearer <token>`, or through the API's MCP connector with the token as
+`authorization_token`. Claude's requests share one network's `REQUEST_LIMITER` bucket across every
+user's connector.
+
+It serves one tool, `read_trigger_history`, with arguments `from` and `to` (days, `YYYY-MM-DD`,
+inclusive) and an optional `habit`. It returns `{ triggers, habits, windows }`, as
+`structuredContent` and as JSON text: the triggers whose day of firing — of scheduling, if it never
+fired — as written in the uploaded timestamp falls in the range, oldest first, and the habits and
+windows of the latest upload. Malformed or reversed dates answer a tool error (`isError: true`).
 
 ### `POST /v1/generate/batch`
 

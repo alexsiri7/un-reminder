@@ -9,6 +9,8 @@ import { healthHandler } from './routes/health'
 import { generateBatchHandler } from './routes/generateBatch'
 import { habitFieldsHandler } from './routes/habitFields'
 import { registerHandler } from './routes/register'
+import { historyUploadHandler } from './routes/history'
+import { mcpHandler, mcpMethodNotAllowed } from './routes/mcp'
 import { sentryOptions } from './lib/sentryOptions'
 
 const app = new Hono<{ Bindings: Env }>()
@@ -28,6 +30,16 @@ for (const path of ['/v1/generate/*', '/v1/habit-fields']) {
 
 app.post('/v1/generate/batch', generateBatchHandler)
 app.post('/v1/habit-fields', habitFieldsHandler)
+
+// Trigger history: the app uploads it, a Claude session reads it back over MCP. Neither spends on
+// an LLM nor can a Claude session attest with Play Integrity, so no integrity check or spend gate.
+for (const path of ['/v1/history', '/mcp']) {
+  app.use(path, rateLimitMiddleware, authMiddleware, tokenRateLimitMiddleware)
+}
+
+app.post('/v1/history', historyUploadHandler)
+app.post('/mcp', mcpHandler)
+app.on(['GET', 'DELETE'], '/mcp', mcpMethodNotAllowed)
 
 export default withSentry(
   (env: Env) => {
