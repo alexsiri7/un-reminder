@@ -26,17 +26,13 @@ The recent list SHALL show when the next scheduled check will run, or that none 
 
 ### Requirement: The history uploads itself every day
 
-The app SHALL upload its trigger history to the Worker at least once a day without any action from the user, sending every trigger recorded or changed since the last successful upload, and on the first upload every trigger it holds. Each upload SHALL also carry every habit's name, current dedication level, active flag, daily limit and cooldown, and every time window's times and days.
+The app SHALL upload its trigger history to the Worker at least once a day without any action from the user, sending every trigger recorded or changed since the last successful upload, and on the first upload every trigger it holds. Each upload SHALL also carry every habit's name, current dedication level, active flag, daily limit and cooldown, and every time window's times and days. A failed upload SHALL be retried, and nothing SHALL be lost when the phone is offline for several days.
 
 #### Scenario: A normal day
 - GIVEN the phone was online and the app fired 4 triggers yesterday
 - WHEN the daily upload runs
 - THEN the Worker holds those 4 triggers with their outcomes
 - AND the user did nothing to make it happen
-
-### Requirement: A missed upload is caught up later
-
-A failed upload SHALL be retried, and nothing SHALL be lost when the phone is offline for several days.
 
 #### Scenario: Offline for three days
 - GIVEN the phone was offline for three days
