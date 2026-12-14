@@ -106,6 +106,8 @@ Runs as a Cloudflare Worker (Hono framework). Exposes these routes:
 | `GET /v1/health` | Public | Returns `{ status, spendUsedToday, spendUsedMonth, capDaily, capMonthly, generationVersion, integrity }` |
 | `POST /v1/generate/batch` | `Authorization: Bearer <token>` + `X-Play-Integrity-Token` (unless the token is integrity-exempt) | Accepts `{ habitTitle, habitTags, locationName, timeOfDay, supportedModes?, n }`, returns `{ variants: Array<{ text: string, shape: string, modes: string[], actionUrl?: string }>, generationVersion }` via Requesty |
 | `POST /v1/habit-fields` | `Authorization: Bearer <token>` + `X-Play-Integrity-Token` (unless the token is integrity-exempt) | Accepts `{ title }`, returns `{ descriptionLadder: string[] }` (6 elements, one per dedication level) via Requesty |
+| `POST /v1/history` | `Authorization: Bearer <token>` | Accepts `{ triggers, habits, windows }`, upserts the triggers by id under the token and keeps the latest habits and windows |
+| `POST /mcp` | `Authorization: Bearer <token>` | Stateless MCP server with one tool, `read_trigger_history` (`from`, `to`, optional `habit`), reading back only that token's history |
 
 **Local dev:**
 ```sh
@@ -118,6 +120,7 @@ wrangler dev
 wrangler secret put UR_REQUESTY_KEY
 wrangler kv namespace create UR_SPEND   # copy the returned ID into worker/wrangler.toml
 wrangler kv namespace create UR_TOKENS  # likewise
+wrangler kv namespace create UR_HISTORY # likewise
 wrangler deploy
 npm run tokens -- mint --label <name>   # a token to paste into the app; worker/README.md also covers self-registration
 ```
