@@ -57,6 +57,14 @@ describe('readHistory', () => {
 
     expect((await readHistory(env.UR_HISTORY, ID, { from: '2026-12-10', to: '2026-12-10' })).triggers).toEqual([pending])
   })
+
+  it('places a trigger that fired after midnight on the day it fired, not the day it was scheduled', async () => {
+    const late = trigger({ id: 4, scheduledAt: '2026-12-10T23:58:00Z', firedAt: '2026-12-11T00:05:00Z' })
+    await storeUpload(env.UR_HISTORY, ID, { triggers: [late], habits: [], windows: [] })
+
+    expect((await readHistory(env.UR_HISTORY, ID, { from: '2026-12-11', to: '2026-12-11' })).triggers).toEqual([late])
+    expect((await readHistory(env.UR_HISTORY, ID, { from: '2026-12-10', to: '2026-12-10' })).triggers).toEqual([])
+  })
 })
 
 describe('parseUpload', () => {

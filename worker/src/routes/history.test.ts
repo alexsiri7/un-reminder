@@ -50,8 +50,13 @@ describe('history routes', () => {
     expect((await env.UR_HISTORY.list()).keys).toEqual([])
   })
 
-  it('answers a reversed date range with a tool error', async () => {
-    const res = await send('/mcp', { token: TOKEN, body: callTool({ from: '2026-12-31', to: '2026-12-01' }) })
+  it.each([
+    ['a reversed date range', { from: '2026-12-31', to: '2026-12-01' }],
+    ['a month that does not exist', { from: '2026-13-01', to: '2026-13-31' }],
+    ['a day the month does not have', { from: '2026-02-30', to: '2026-03-01' }],
+  ])('answers %s with a tool error', async (_, args) => {
+    const res = await send('/mcp', { token: TOKEN, body: callTool(args) })
+    expect(res.status).toBe(200)
     const { result } = (await res.json()) as { result: { isError?: boolean } }
     expect(result.isError).toBe(true)
   })

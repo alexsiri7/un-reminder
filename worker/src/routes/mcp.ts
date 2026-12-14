@@ -10,7 +10,13 @@ import { readHistory } from '../lib/history'
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 
 const TOOL_NAME = 'read_trigger_history'
-const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** A real calendar day written `YYYY-MM-DD`; `2026-13-01` and `2026-02-30` are not. */
+const isDay = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false
+  const midnight = Date.parse(`${value}T00:00:00Z`)
+  return !Number.isNaN(midnight) && new Date(midnight).toISOString().slice(0, 10) === value
+}
 
 const TOOL = {
   name: TOOL_NAME,
@@ -66,7 +72,7 @@ export async function mcpHandler(c: Context<AppEnv>) {
     case 'tools/call': {
       if (params.name !== TOOL_NAME) return error(-32602, `Unknown tool: ${String(params.name)}`)
       const { from, to, habit } = (params.arguments ?? {}) as Record<string, unknown>
-      if (typeof from !== 'string' || !DAY.test(from) || typeof to !== 'string' || !DAY.test(to)) {
+      if (!isDay(from) || !isDay(to)) {
         return toolError('`from` and `to` must be days written YYYY-MM-DD')
       }
       if (from > to) return toolError('`from` must not be after `to`')
