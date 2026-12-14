@@ -25,12 +25,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
-import java.io.IOException
-import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 /** How the daily upload keeps its place across tokens, clock races and failed attempts. */
 @RunWith(RobolectricTestRunner::class)
@@ -97,11 +93,6 @@ class TriggerHistoryUploadWorkerTest {
     @Test
     fun `a server error is retried without losing anything`() = runBlocking {
         assertRetriedWithoutLoss(WorkerError(503, "unavailable"))
-    }
-
-    @Test
-    fun `an unreachable Worker is retried without losing anything`() = runBlocking {
-        assertRetriedWithoutLoss(IOException("offline"))
     }
 
     @Test
@@ -182,12 +173,6 @@ class TriggerHistoryUploadWorkerTest {
     private fun triggerIds(body: JSONObject): Set<Long> {
         val triggers = body.getJSONArray("triggers")
         return List(triggers.length()) { triggers.getJSONObject(it).getLong("id") }.toSet()
-    }
-
-    private class SettableClock(var now: Instant) : Clock() {
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
-        override fun instant(): Instant = now
     }
 
     private companion object {

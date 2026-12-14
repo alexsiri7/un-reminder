@@ -57,8 +57,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /**
@@ -350,13 +348,6 @@ class TriggerHistoryUploadAcceptanceTest {
             levelDescriptionRepository = mockk(relaxed = true),
             widgetRefresher = mockk(relaxUnitFun = true),
         )
-    }
-
-    /** Days pass on this clock without the test waiting for them. */
-    private class SettableClock(var now: Instant) : Clock() {
-        override fun getZone(): ZoneId = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
-        override fun instant(): Instant = now
     }
 
     private companion object {
