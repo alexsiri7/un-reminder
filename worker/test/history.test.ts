@@ -16,7 +16,21 @@ const TOKEN_WEEK = 'ur1_00000000000000d1_' + 'd'.repeat(64)
 const TOKEN_A = 'ur1_00000000000000e1_' + 'e'.repeat(64)
 const TOKEN_B = 'ur1_00000000000000e2_' + 'f'.repeat(64)
 
-type UploadedTrigger = { id: number; habit: string; firedAt: string; outcome: string; text: string }
+/** One trigger as the app uploads it: the trigger-history spec's field list, keyed by the app's row id. */
+type UploadedTrigger = {
+  id: number
+  habit: string
+  scheduledAt: string
+  firedAt: string
+  outcome: string
+  outcomeAt: string | null
+  origin: string
+  location: string | null
+  activityMode: string | null
+  dedicationLevel: number | null
+  text: string
+  style: string | null
+}
 type Upload = { triggers: UploadedTrigger[]; habits: object[]; windows: object[] }
 type History = { triggers: UploadedTrigger[]; habits: object[]; windows: object[] }
 
@@ -93,15 +107,25 @@ async function readHistory(token: string, args: { from: string; to: string; habi
   return result.structuredContent ?? JSON.parse(result.content!.find((c) => c.type === 'text')!.text)
 }
 
-const trigger = (id: number, firedAt: string, outcome: string, habit = 'stretch'): UploadedTrigger => ({
-  id,
-  habit,
-  firedAt,
-  outcome,
-  text: `nudge ${id}`,
-})
+const trigger = (id: number, firedAt: string, outcome: string, habit = 'stretch'): UploadedTrigger => {
+  const fired = Date.parse(firedAt)
+  return {
+    id,
+    habit,
+    scheduledAt: new Date(fired - 60_000).toISOString(),
+    firedAt,
+    outcome,
+    outcomeAt: new Date(fired + 20 * 60_000).toISOString(),
+    origin: 'timeWindow',
+    location: id % 2 === 0 ? 'Gym' : null,
+    activityMode: 'WALKING',
+    dedicationLevel: 2,
+    text: `nudge ${id}`,
+    style: 'TEXT_ONLY',
+  }
+}
 
-const outcomesById = (triggers: UploadedTrigger[]) => Object.fromEntries(triggers.map((t) => [t.id, t.outcome]))
+const byId = (triggers: UploadedTrigger[]) => [...triggers].sort((a, b) => a.id - b.id)
 
 describe('reading the uploaded trigger history', () => {
   beforeEach(async () => {
@@ -133,12 +157,12 @@ describe('reading the uploaded trigger history', () => {
 
     const history = await readHistory(TOKEN_WEEK, { from: '2026-12-07', to: '2026-12-13' })
 
-    expect(outcomesById(history.triggers)).toEqual(outcomesById(week))
+    expect(byId(history.triggers)).toMatchObject(week)
     expect(history.habits).toEqual(latestHabits)
     expect(history.windows).toEqual(latestWindows)
 
     const reading = await readHistory(TOKEN_WEEK, { from: '2026-12-07', to: '2026-12-13', habit: 'read' })
-    expect(outcomesById(reading.triggers)).toEqual(outcomesById(week.filter((t) => t.habit === 'read')))
+    expect(byId(reading.triggers)).toMatchObject(week.filter((t) => t.habit === 'read'))
   })
 
   it.skip('Another token', async () => {
@@ -150,8 +174,7 @@ describe('reading the uploaded trigger history', () => {
 
     const history = await readHistory(TOKEN_A, { from: '2026-12-01', to: '2026-12-31' })
 
-    expect(history.triggers).toHaveLength(mine.length)
-    expect(outcomesById(history.triggers)).toEqual(outcomesById(mine))
+    expect(byId(history.triggers)).toMatchObject(mine)
     expect(history.habits).toEqual(habits('stretch'))
   })
 })

@@ -21,6 +21,7 @@ import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.data.db.LocationEntity
 import net.interstellarai.unreminder.data.db.TriggerEntity
 import net.interstellarai.unreminder.data.db.VariationEntity
+import net.interstellarai.unreminder.data.db.WindowEntity
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerHistoryUploadRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
@@ -28,6 +29,7 @@ import net.interstellarai.unreminder.data.repository.VariationRepository
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.ActivityResolution
 import net.interstellarai.unreminder.domain.model.ActivityState
+import net.interstellarai.unreminder.domain.model.NotificationStyle
 import net.interstellarai.unreminder.domain.model.TriggerStatus
 import net.interstellarai.unreminder.service.activity.ActivityRecognitionManager
 import net.interstellarai.unreminder.service.geofence.GeofenceManager
@@ -54,6 +56,8 @@ import java.io.File
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
@@ -106,17 +110,45 @@ class TriggerHistoryUploadAcceptanceTest {
     @Test
     fun `A normal day`() = runBlocking {
         val now = clock.now
-        val habitId = db.habitDao().insert(HabitEntity(name = "stretch"))
+        val gymId = db.locationDao().insert(LocationEntity(name = "Gym", lat = 51.5074, lng = -0.1278))
+        val habitId = db.habitDao().insert(
+            HabitEntity(name = "stretch", dedicationLevel = 3, dailyLimit = 4, cooldownMinutes = 90)
+        )
+        db.windowDao().insert(
+            WindowEntity(
+                name = "Mornings",
+                startTime = LocalTime.of(7, 0),
+                endTime = LocalTime.of(10, 0),
+                daysOfWeekBitmask = 0b0010001,
+            )
+        )
         val outcomes = listOf(TriggerStatus.COMPLETED, TriggerStatus.DISMISSED, TriggerStatus.EXPIRED, TriggerStatus.LATER)
         val firedYesterday = outcomes.mapIndexed { i, status ->
-            insertFired(habitId, now.minus(Duration.ofHours(30L - 3 * i)), status) to status.name
-        }.toMap()
+            insertFired(habitId, now.minus(Duration.ofHours(30L - 3 * i)), status, locationId = gymId.takeIf { i == 0 })
+        }
 
         server.enqueue(MockResponse().setBody("{}"))
         assertEquals(Result.success(), worker().doWork())
 
-        val uploaded = triggers(takeUpload()).associate { it.getLong("id") to it.getString("outcome") }
-        assertEquals(firedYesterday, uploaded)
+        val body = JSONObject(takeUpload())
+        val uploaded = objects(body.getJSONArray("triggers")).associateBy { it.getLong("id") }
+        assertEquals(firedYesterday.map { it.id }.toSet(), uploaded.keys)
+        firedYesterday.forEach { row ->
+            val location = "Gym".takeIf { row.locationId == gymId }
+            assertCarriesEveryField(row, habit = "stretch", location = location, uploaded.getValue(row.id))
+        }
+
+        val habit = objects(body.getJSONArray("habits")).single()
+        assertEquals("stretch", habit.getString("name"))
+        assertEquals(3, habit.getInt("dedicationLevel"))
+        assertTrue(habit.getBoolean("active"))
+        assertEquals(4, habit.getInt("dailyLimit"))
+        assertEquals(90, habit.getInt("cooldownMinutes"))
+        val window = objects(body.getJSONArray("windows")).single()
+        assertEquals("07:00", window.getString("start"))
+        assertEquals("10:00", window.getString("end"))
+        val days = window.getJSONArray("days")
+        assertEquals(setOf("MONDAY", "FRIDAY"), List(days.length()) { days.getString(it) }.toSet())
 
         val workManager: WorkManager = mockk(relaxed = true)
         TriggerHistoryUploadWorker.enqueue(workManager)
@@ -145,8 +177,8 @@ class TriggerHistoryUploadAcceptanceTest {
         val firedOffline = (1L..3L).flatMap { day ->
             val dayEnd = lastOnline.plus(Duration.ofDays(day))
             val fired = listOf(
-                insertFired(habitId, dayEnd.minus(Duration.ofHours(10)), TriggerStatus.COMPLETED),
-                insertFired(habitId, dayEnd.minus(Duration.ofHours(4)), TriggerStatus.DISMISSED),
+                insertFired(habitId, dayEnd.minus(Duration.ofHours(10)), TriggerStatus.COMPLETED).id,
+                insertFired(habitId, dayEnd.minus(Duration.ofHours(4)), TriggerStatus.DISMISSED).id,
             )
             clock.now = dayEnd
             assertEquals("day $day offline", Result.retry(), worker(unreachable).doWork())
@@ -225,8 +257,14 @@ class TriggerHistoryUploadAcceptanceTest {
         clock,
     )
 
-    private suspend fun insertFired(habitId: Long, firedAt: Instant, outcome: TriggerStatus): Long =
-        db.triggerDao().insert(
+    /** A trigger fired at [firedAt] with every field the spec says an upload carries, as stored. */
+    private suspend fun insertFired(
+        habitId: Long,
+        firedAt: Instant,
+        outcome: TriggerStatus,
+        locationId: Long? = null,
+    ): TriggerEntity {
+        val id = db.triggerDao().insert(
             TriggerEntity(
                 habitId = habitId,
                 scheduledAt = firedAt.minusSeconds(60),
@@ -234,9 +272,33 @@ class TriggerHistoryUploadAcceptanceTest {
                 status = outcome,
                 outcomeAt = firedAt.plus(Duration.ofMinutes(20)),
                 generatedPrompt = "nudge at $firedAt",
+                style = NotificationStyle.TEXT_ONLY,
                 source = "random_interval",
+                activityMode = ActivityMode.WALKING,
+                dedicationLevel = 3,
+                locationId = locationId,
             )
         )
+        return requireNotNull(db.triggerDao().getById(id))
+    }
+
+    /** The trigger-history spec's field list for an uploaded trigger, checked against the stored [row]. */
+    private fun assertCarriesEveryField(row: TriggerEntity, habit: String, location: String?, uploaded: JSONObject) {
+        val what = "trigger ${row.id}"
+        assertEquals(what, habit, uploaded.getString("habit"))
+        assertEquals(what, row.scheduledAt, instantAt(uploaded, "scheduledAt"))
+        assertEquals(what, row.firedAt, instantAt(uploaded, "firedAt"))
+        assertEquals(what, row.status.name, uploaded.getString("outcome"))
+        assertEquals(what, row.outcomeAt, instantAt(uploaded, "outcomeAt"))
+        assertEquals(what, "timeWindow", uploaded.getString("origin"))
+        assertEquals(what, location, if (uploaded.isNull("location")) null else uploaded.getString("location"))
+        assertEquals(what, row.activityMode?.name, uploaded.getString("activityMode"))
+        assertEquals(what, row.dedicationLevel, uploaded.getInt("dedicationLevel"))
+        assertEquals(what, row.generatedPrompt, uploaded.getString("text"))
+        assertEquals(what, row.style?.name, uploaded.getString("style"))
+    }
+
+    private fun instantAt(json: JSONObject, key: String): Instant = OffsetDateTime.parse(json.getString(key)).toInstant()
 
     /** The body of the one upload the fake Worker received, after checking it was sent as this install. */
     private fun takeUpload(): String {
