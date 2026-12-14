@@ -158,7 +158,9 @@ class TriggerHistoryExportAcceptanceTest {
         }
 
         val (text, json) = exportedFile(exporter.export())
-        objects(json.getJSONArray("triggers")).forEach { assertEquals("Gym", it.getString("location")) }
+        val triggers = json.getJSONArray("triggers")
+        assertEquals("both fired triggers are exported", firedIds.size, triggers.length())
+        objects(triggers).forEach { assertEquals("Gym", it.getString("location")) }
         assertFalse("the export has a coordinate key", hasCoordinateKey(json))
         assertFalse(text.contains("51.5074"))
         assertFalse(text.contains("-0.1278"))
