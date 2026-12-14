@@ -7,6 +7,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import net.interstellarai.unreminder.data.db.HabitEntity
 import net.interstellarai.unreminder.data.db.TriggerEntity
+import net.interstellarai.unreminder.data.export.TriggerHistoryExporter
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.domain.model.ActivityResolution
@@ -35,6 +36,7 @@ class RecentTriggersViewModel @Inject constructor(
     habitRepository: HabitRepository,
     workManager: WorkManager,
     activityRecognitionManager: ActivityRecognitionManager,
+    historyExporter: TriggerHistoryExporter,
 ) : ViewModel() {
 
     val triggers: StateFlow<List<TriggerWithHabit>> = combine(

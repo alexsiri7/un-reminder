@@ -59,7 +59,7 @@ class RecentTriggersViewModelTest {
     }
 
     private fun buildViewModel() =
-        RecentTriggersViewModel(triggerRepository, habitRepository, workManager, activityRecognitionManager)
+        RecentTriggersViewModel(triggerRepository, habitRepository, workManager, activityRecognitionManager, mockk())
 
     private fun mockInfo(state: WorkInfo.State, nextMillis: Long): WorkInfo = mockk {
         every { this@mockk.state } returns state
