@@ -26,18 +26,26 @@ The recent list SHALL show when the next scheduled check will run, or that none 
 
 ### Requirement: The full history can be exported
 
-The app SHALL let the user export every trigger it has recorded, not only the recent 20, as a single JSON file shared through the Android share sheet. Each trigger SHALL carry its habit name, scheduled time, fired time, outcome, the time the outcome was recorded, whether it came from a time window or an arrival, the location name if any, the resolved activity mode, the dedication level at fire time, the text shown and the presentation style. Location coordinates SHALL NOT be included. The export SHALL also include each habit's name, current dedication level, active flag, daily limit and cooldown, and each time window's times and days, so that the file can be read on its own. Starting the export SHALL take no more than two taps from the recent list.
+The app SHALL let the user export every trigger it has recorded, not only the recent 20, as a single JSON file shared through the Android share sheet. Starting the export SHALL take no more than two taps from the recent list.
 
 #### Scenario: Exporting a long history
 - GIVEN the app has recorded 500 triggers
 - WHEN the user exports the history from the recent list
 - THEN the share sheet opens with one JSON file holding all 500 triggers, with their outcomes
 
+### Requirement: Each exported trigger carries its details but no coordinates
+
+Each exported trigger SHALL carry its habit name, scheduled time, fired time, outcome, the time the outcome was recorded, whether it came from a time window or an arrival, the location name if any, the resolved activity mode, the dedication level at fire time, the text shown and the presentation style. Location coordinates SHALL NOT be included.
+
 #### Scenario: No coordinates leave the phone
 - GIVEN triggers fired on arrival at a saved location
 - WHEN the history is exported
 - THEN each of those triggers carries the location's name
 - AND the file contains no latitude or longitude
+
+### Requirement: The export can be read on its own
+
+The export SHALL also include each habit's name, current dedication level, active flag, daily limit and cooldown, and each time window's times and days, so that the file can be read on its own.
 
 #### Scenario: Nothing recorded yet
 - GIVEN the app has fired no triggers
