@@ -212,6 +212,10 @@ A scheduled notification event.
 - `style` — nullable; the presentation style the notification was posted with (`SPRITE`, `BIG_PICTURE`, `TEXT_ONLY`, `ACCENT`), frozen at fire time; null on rows fired before styles existed.
 - `sprite_tag` — nullable; the sprite tag the notification was posted with, frozen at fire time like `action_url`; null on rows fired before it was recorded.
 - `variation_id` — nullable; the variation that fired, so every surface can derive the same look from it. An id, not a foreign key: the row may be pruned on refill. Null on a level-description fallback and on rows fired before it was recorded.
+- `activity_mode` — nullable; the activity mode resolved when it fired; null on rows fired before it was recorded.
+- `dedication_level` — nullable; the habit's dedication level when it fired; null on rows fired before it was recorded.
+- `location_id` — nullable; the saved place the user was at when it fired (one the habit is tied to, if any). An id, not a foreign key: the location may be deleted. Null away from every saved place and on rows fired before it was recorded.
+- `outcome_at` — nullable; when the current outcome was recorded; null while unanswered and on rows answered before it was recorded.
 
 ### Location
 A named geofence the user has registered. Each location has:
@@ -387,7 +391,7 @@ from the pool, not from a fresh generation.
 @Entity Window(id, start_time, end_time, days_of_week_bitmask, frequency_per_day, active)
 @Entity Location(id, name /* user-defined, e.g. "Home", "Gym", "Office" */, lat, lng, radius_m)
 @Entity HabitLocationCrossRef(habit_id → Habit.id CASCADE, location_id → Location.id CASCADE)  // junction
-@Entity Trigger(id, window_id?, habit_id?, scheduled_at, fired_at?, status, generated_prompt?, action_url?, style?, sprite_tag?, variation_id?)
+@Entity Trigger(id, window_id?, habit_id?, scheduled_at, fired_at?, status, generated_prompt?, action_url?, style?, sprite_tag?, variation_id?, activity_mode?, dedication_level?, location_id?, outcome_at?)
 @Entity PendingFeedback(id, screenshot_path? /* nullable */, description, queued_at)  // offline upload queue
 @Entity Variation(id, habit_id → Habit.id CASCADE, text, prompt_fingerprint, generated_at, consumed_at?, action_url?, shape?, modes/*Int bitmask, 0 = neutral*/, generation_version/*Int, default 0 = pre-version rows*/)  // variation pool
 ```

@@ -20,6 +20,10 @@ interface TriggerDao {
     @Query("SELECT * FROM triggers WHERE status != 'SCHEDULED' ORDER BY scheduled_at DESC LIMIT :limit")
     fun getRecentTriggers(limit: Int = 20): Flow<List<TriggerEntity>>
 
+    /** Every recorded trigger: the recent list without its limit. Backs the history export. */
+    @Query("SELECT * FROM triggers WHERE status != 'SCHEDULED' ORDER BY scheduled_at ASC")
+    suspend fun getAllRecorded(): List<TriggerEntity>
+
     @Query("SELECT * FROM triggers WHERE status = 'SCHEDULED' AND scheduled_at >= :fromMillis AND scheduled_at < :toMillis")
     suspend fun getScheduledForRange(fromMillis: Long, toMillis: Long): List<TriggerEntity>
 
@@ -33,22 +37,22 @@ interface TriggerDao {
     @Query("SELECT * FROM triggers WHERE id = :id")
     suspend fun getById(id: Long): TriggerEntity?
 
-    @Query("UPDATE triggers SET status = :status, fired_at = :firedAt, habit_id = :habitId, generated_prompt = :prompt, action_url = :actionUrl, style = :style, sprite_tag = :spriteTag, variation_id = :variationId WHERE id = :id")
-    suspend fun updateFired(id: Long, status: String, firedAt: Long, habitId: Long, prompt: String, actionUrl: String?, style: String, spriteTag: String?, variationId: Long?)
+    @Query("UPDATE triggers SET status = :status, fired_at = :firedAt, habit_id = :habitId, generated_prompt = :prompt, action_url = :actionUrl, style = :style, sprite_tag = :spriteTag, variation_id = :variationId, activity_mode = :activityMode, dedication_level = :dedicationLevel, location_id = :locationId WHERE id = :id")
+    suspend fun updateFired(id: Long, status: String, firedAt: Long, habitId: Long, prompt: String, actionUrl: String?, style: String, spriteTag: String?, variationId: Long?, activityMode: String, dedicationLevel: Int, locationId: Long?)
 
-    @Query("UPDATE triggers SET status = :status WHERE id = :id")
-    suspend fun updateStatus(id: Long, status: String)
+    @Query("UPDATE triggers SET status = :status, outcome_at = :outcomeAt WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String, outcomeAt: Long)
 
     /**
      * Records EXPIRED only while the trigger is still unanswered. A real outcome written
      * concurrently by another path therefore wins and is never overwritten.
      */
-    @Query("UPDATE triggers SET status = 'EXPIRED' WHERE id = :id AND status = 'FIRED'")
-    suspend fun markExpiredIfUnanswered(id: Long)
+    @Query("UPDATE triggers SET status = 'EXPIRED', outcome_at = :outcomeAt WHERE id = :id AND status = 'FIRED'")
+    suspend fun markExpiredIfUnanswered(id: Long, outcomeAt: Long)
 
     /** Writes [status] only while the row is in one of [allowedFrom]; returns rows changed (0 or 1). */
-    @Query("UPDATE triggers SET status = :status WHERE id = :id AND status IN (:allowedFrom)")
-    suspend fun updateStatusIf(id: Long, status: String, allowedFrom: List<String>): Int
+    @Query("UPDATE triggers SET status = :status, outcome_at = :outcomeAt WHERE id = :id AND status IN (:allowedFrom)")
+    suspend fun updateStatusIf(id: Long, status: String, allowedFrom: List<String>, outcomeAt: Long): Int
 
     @Query("DELETE FROM triggers WHERE status = 'SCHEDULED' AND scheduled_at < :cutoffMillis")
     suspend fun deleteScheduledOlderThan(cutoffMillis: Long)

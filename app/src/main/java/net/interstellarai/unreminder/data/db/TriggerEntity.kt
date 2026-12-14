@@ -3,6 +3,7 @@ package net.interstellarai.unreminder.data.db
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.NotificationStyle
 import net.interstellarai.unreminder.domain.model.TriggerStatus
 import java.time.Instant
@@ -39,5 +40,20 @@ data class TriggerEntity(
     @ColumnInfo(name = "variation_id")
     val variationId: Long? = null,
     @ColumnInfo(name = "source")
-    val source: String? = null
+    val source: String? = null,
+    /** The activity mode resolved when it fired. Null on rows fired before it was recorded and on rows never fired. */
+    @ColumnInfo(name = "activity_mode")
+    val activityMode: ActivityMode? = null,
+    /** The habit's dedication level when it fired. Null on rows fired before it was recorded. */
+    @ColumnInfo(name = "dedication_level")
+    val dedicationLevel: Int? = null,
+    /**
+     * The saved place the user was at when it fired. An id, not a foreign key: the location may
+     * be deleted. Null away from every saved place and on rows fired before it was recorded.
+     */
+    @ColumnInfo(name = "location_id")
+    val locationId: Long? = null,
+    /** When the current outcome was recorded. Null while unanswered and on rows answered before it was recorded. */
+    @ColumnInfo(name = "outcome_at")
+    val outcomeAt: Instant? = null,
 )

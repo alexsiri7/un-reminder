@@ -109,6 +109,7 @@ class TriggerPipelineTest {
         every { geofenceManager.currentLocationIds } returns MutableStateFlow(setOf(1L)).asStateFlow()
         coEvery { triggerRepository.getLastFiredForHabit(any()) } returns null
         coEvery { triggerRepository.getFiredIds() } returns emptyList()
+        coEvery { habitRepository.getLocationIds(any()) } returns emptyList()
     }
 
     private fun stubEligibleHabitWithVariation() {
@@ -119,6 +120,38 @@ class TriggerPipelineTest {
             promptFingerprint = "fp", generatedAt = Instant.now(), shape = VariantShape.STATEMENT, consumedAt = null
         )
         coEvery { variationRepository.needsRefill(1L) } returns false
+    }
+
+    @Test
+    fun `the fired row carries the resolved mode and the habit's dedication level`() = runTest {
+        stubEligibleHabitWithVariation()
+        coEvery { habitRepository.getEligibleHabits(any(), any()) } returns listOf(testHabit.copy(dedicationLevel = 4))
+        every { activityRecognitionManager.resolve() } returns
+            ActivityResolution(ActivityState.Mode(ActivityMode.WALKING), null)
+
+        pipeline.execute(42L)
+
+        coVerify(exactly = 1) {
+            triggerRepository.updateFired(42L, 1L, any(), any(), any(), any(), any(), ActivityMode.WALKING, 4, any())
+        }
+    }
+
+    @Test
+    fun `the fired row records the saved place it fired at`() = runTest {
+        stubEligibleHabitWithVariation()
+        suspend fun firedAt(current: Set<Long>, habitPlaces: List<Long>): Long? {
+            clearMocks(triggerRepository, answers = false, recordedCalls = true)
+            every { geofenceManager.currentLocationIds } returns MutableStateFlow(current).asStateFlow()
+            coEvery { habitRepository.getLocationIds(1L) } returns habitPlaces
+            val location = mutableListOf<Long?>()
+            pipeline.execute(42L)
+            coVerify { triggerRepository.updateFired(42L, any(), any(), any(), any(), any(), any(), any(), any(), captureNullable(location)) }
+            return location.single()
+        }
+
+        assertEquals("a place the habit is tied to", 2L, firedAt(setOf(3L, 2L), listOf(1L, 2L)))
+        assertEquals("any place, for a habit tied to none", 3L, firedAt(setOf(5L, 3L), emptyList()))
+        assertEquals("away from every place", null, firedAt(emptySet(), listOf(1L)))
     }
 
     @Test
@@ -253,7 +286,7 @@ class TriggerPipelineTest {
 
         coVerifyOrder {
             triggerRepository.getFiredIds()
-            triggerRepository.updateFired(42L, any(), any(), any(), any(), any(), any())
+            triggerRepository.updateFired(42L, any(), any(), any(), any(), any(), any(), any(), any(), any())
         }
     }
 
@@ -271,7 +304,7 @@ class TriggerPipelineTest {
 
             pipeline.execute(42L)
 
-            coVerify(exactly = 1) { triggerRepository.updateFired(42L, any(), any(), any(), capture(frozen), any(), variationId) }
+            coVerify(exactly = 1) { triggerRepository.updateFired(42L, any(), any(), any(), capture(frozen), any(), variationId, any(), any(), any()) }
             assertEquals(NotificationStyle.forSeed(variationId), frozen.captured)
             coVerify(exactly = 1) {
                 notificationHelper.postTriggerNotification(
@@ -296,7 +329,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify(exactly = 1) { triggerRepository.updateFired(42L, 1L, "meditation", null, NotificationStyle.forSeed(1L), null, null) }
+        coVerify(exactly = 1) { triggerRepository.updateFired(42L, 1L, "meditation", null, NotificationStyle.forSeed(1L), null, null, any(), any(), any()) }
         coVerify(exactly = 1) {
             notificationHelper.postTriggerNotification(
                 triggerId = 42L,
@@ -384,7 +417,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify { triggerRepository.updateFired(42L, 1L, "Cloud notification body", null, any(), null, 7L) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "Cloud notification body", null, any(), null, 7L, any(), any(), any()) }
         coVerify {
             notificationHelper.postTriggerNotification(
                 triggerId = 42L,
@@ -408,7 +441,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify { triggerRepository.updateFired(42L, 1L, "meditation", null, any(), null, null) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "meditation", null, any(), null, null, any(), any(), any()) }
         coVerify {
             notificationHelper.postTriggerNotification(
                 triggerId = 42L,
@@ -432,7 +465,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify { triggerRepository.updateFired(42L, 1L, "Take three deep breaths", null, any(), null, null) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "Take three deep breaths", null, any(), null, null, any(), any(), any()) }
         coVerify {
             notificationHelper.postTriggerNotification(
                 triggerId = 42L,
@@ -460,7 +493,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify { triggerRepository.updateFired(42L, 1L, "Sing the C major scale", url, any(), null, 7L) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "Sing the C major scale", url, any(), null, 7L, any(), any(), any()) }
         coVerify {
             notificationHelper.postTriggerNotification(
                 triggerId = 42L,
@@ -498,7 +531,7 @@ class TriggerPipelineTest {
                 spriteTag = "wizard_starry_robe"
             )
         }
-        coVerify { triggerRepository.updateFired(42L, 1L, "Cloud notification body", null, any(), "wizard_starry_robe", 7L) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "Cloud notification body", null, any(), "wizard_starry_robe", 7L, any(), any(), any()) }
     }
 
     @Test
@@ -514,7 +547,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify { triggerRepository.updateFired(42L, 1L, "Cloud notification body", null, any(), null, 7L) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "Cloud notification body", null, any(), null, 7L, any(), any(), any()) }
         coVerify(exactly = 1) { refillScheduler.enqueueForHabit(1L) }
     }
 
@@ -527,7 +560,7 @@ class TriggerPipelineTest {
 
         pipeline.execute(42L)
 
-        coVerify { triggerRepository.updateFired(42L, 1L, "meditation", null, any(), null, null) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "meditation", null, any(), null, null, any(), any(), any()) }
         coVerify { refillScheduler.enqueueForHabit(1L) }
     }
 
@@ -546,7 +579,7 @@ class TriggerPipelineTest {
         pipeline.execute(42L)
 
         verify(exactly = 1) { Sentry.captureException(failure, any<ScopeCallback>()) }
-        coVerify { triggerRepository.updateFired(42L, 1L, "meditation", null, any(), null, null) }
+        coVerify { triggerRepository.updateFired(42L, 1L, "meditation", null, any(), null, null, any(), any(), any()) }
         unmockkStatic(Sentry::class)
     }
 
@@ -563,7 +596,7 @@ class TriggerPipelineTest {
             // expected
         }
 
-        coVerify(exactly = 0) { triggerRepository.updateFired(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { triggerRepository.updateFired(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
