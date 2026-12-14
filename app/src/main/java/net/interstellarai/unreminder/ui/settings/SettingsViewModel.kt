@@ -11,6 +11,7 @@ import net.interstellarai.unreminder.data.db.TriggerEntity
 import net.interstellarai.unreminder.data.repository.EveningInvitationRepository
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.PersonalContextRepository
+import net.interstellarai.unreminder.data.repository.TriggerHistoryUploadRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.ActivityState
@@ -46,6 +47,8 @@ data class SettingsUiState(
     val personalContext: String = "",
     val eveningInvitationEnabled: Boolean = true,
     val eveningInvitationTime: LocalTime = EveningInvitationRepository.DEFAULT_TIME,
+    val historyUploadEnabled: Boolean = true,
+    val historyLastUploadedAt: Instant? = null,
 ) {
     val locationTracking: LocationTrackingStatus
         get() = LocationTrackingStatus.of(registrationHealth, backgroundRestricted, reconciliationFailure)
@@ -63,6 +66,7 @@ class SettingsViewModel @Inject constructor(
     private val personalContextRepository: PersonalContextRepository,
     private val eveningInvitationRepository: EveningInvitationRepository,
     private val eveningInvitationScheduler: EveningInvitationScheduler,
+    private val historyUploadRepository: TriggerHistoryUploadRepository,
 ) : ViewModel() {
 
     companion object {
@@ -98,6 +102,16 @@ class SettingsViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            historyUploadRepository.enabled.collect { enabled ->
+                _uiState.update { it.copy(historyUploadEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            historyUploadRepository.lastUploadedAt.collect { at ->
+                _uiState.update { it.copy(historyLastUploadedAt = at) }
+            }
+        }
     }
 
     fun setEveningInvitationEnabled(enabled: Boolean) {
@@ -112,6 +126,10 @@ class SettingsViewModel @Inject constructor(
             eveningInvitationRepository.setTime(time)
             eveningInvitationScheduler.reschedule()
         }
+    }
+
+    fun setHistoryUploadEnabled(enabled: Boolean) {
+        viewModelScope.launch { historyUploadRepository.setEnabled(enabled) }
     }
 
     fun setPersonalContext(value: String) {

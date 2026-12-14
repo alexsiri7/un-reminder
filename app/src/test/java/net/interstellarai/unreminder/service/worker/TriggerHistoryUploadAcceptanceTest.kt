@@ -46,7 +46,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -65,8 +64,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Acceptance tests for the trigger-history requirement "The history uploads itself every day"
  * (spec change #600), one per scenario. The fake Worker is a MockWebServer; what it receives is
- * what the Worker would hold. They are ignored until #603 implements the upload; that change
- * removes the annotations.
+ * what the Worker would hold.
  */
 @RunWith(RobolectricTestRunner::class)
 class TriggerHistoryUploadAcceptanceTest {
@@ -106,7 +104,6 @@ class TriggerHistoryUploadAcceptanceTest {
         server.shutdown()
     }
 
-    @Ignore("Acceptance test for #600; fails until #603 implements the upload")
     @Test
     fun `A normal day`() = runBlocking {
         val now = clock.now
@@ -158,7 +155,6 @@ class TriggerHistoryUploadAcceptanceTest {
         assertEquals(NetworkType.CONNECTED, request.captured.workSpec.constraints.requiredNetworkType)
     }
 
-    @Ignore("Acceptance test for #600; fails until #603 implements the upload")
     @Test
     fun `Offline for three days`() = runBlocking {
         val backOnline = clock.now
@@ -193,7 +189,6 @@ class TriggerHistoryUploadAcceptanceTest {
         assertTrue("every trigger from the three offline days is sent", uploaded.containsAll(firedOffline))
     }
 
-    @Ignore("Acceptance test for #600; fails until #603 implements the upload")
     @Test
     fun `No coordinates leave the phone`() = runBlocking {
         val gymId = db.locationDao().insert(LocationEntity(name = "Gym", lat = 51.5074, lng = -0.1278))
@@ -226,7 +221,6 @@ class TriggerHistoryUploadAcceptanceTest {
         assertFalse(body.contains("-0.1278"))
     }
 
-    @Ignore("Acceptance test for #600; fails until #603 implements the upload")
     @Test
     fun `Uploading turned off`() = runBlocking {
         val habitId = db.habitDao().insert(HabitEntity(name = "stretch"))

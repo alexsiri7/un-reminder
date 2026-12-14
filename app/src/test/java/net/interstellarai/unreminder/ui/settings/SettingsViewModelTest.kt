@@ -10,6 +10,7 @@ import net.interstellarai.unreminder.data.repository.EveningInvitationRepository
 import net.interstellarai.unreminder.data.repository.EveningInvitationSettings
 import net.interstellarai.unreminder.data.repository.HabitRepository
 import net.interstellarai.unreminder.data.repository.PersonalContextRepository
+import net.interstellarai.unreminder.data.repository.TriggerHistoryUploadRepository
 import net.interstellarai.unreminder.data.repository.TriggerRepository
 import net.interstellarai.unreminder.domain.model.ActivityMode
 import net.interstellarai.unreminder.domain.model.ActivityResolution
@@ -63,6 +64,7 @@ class SettingsViewModelTest {
     private lateinit var personalContextRepository: PersonalContextRepository
     private lateinit var eveningInvitationRepository: EveningInvitationRepository
     private lateinit var eveningInvitationScheduler: EveningInvitationScheduler
+    private lateinit var historyUploadRepository: TriggerHistoryUploadRepository
     private lateinit var context: Context
     private lateinit var viewModel: SettingsViewModel
 
@@ -88,6 +90,9 @@ class SettingsViewModelTest {
         eveningInvitationRepository = mockk(relaxUnitFun = true)
         every { eveningInvitationRepository.settings } returns flowOf(EveningInvitationSettings())
         eveningInvitationScheduler = mockk(relaxUnitFun = true)
+        historyUploadRepository = mockk(relaxUnitFun = true)
+        every { historyUploadRepository.enabled } returns flowOf(true)
+        every { historyUploadRepository.lastUploadedAt } returns flowOf(null)
         context = mockk(relaxed = true)
         every { context.getSystemService(ActivityManager::class.java) } returns activityManager
         every { activityManager.isBackgroundRestricted } returns false
@@ -113,6 +118,7 @@ class SettingsViewModelTest {
             personalContextRepository = personalContextRepository,
             eveningInvitationRepository = eveningInvitationRepository,
             eveningInvitationScheduler = eveningInvitationScheduler,
+            historyUploadRepository = historyUploadRepository,
         )
     }
 
@@ -418,6 +424,7 @@ class SettingsViewModelTest {
             personalContextRepository = personalContextRepository,
             eveningInvitationRepository = eveningInvitationRepository,
             eveningInvitationScheduler = eveningInvitationScheduler,
+            historyUploadRepository = historyUploadRepository,
         )
         advanceUntilIdle()
         assertEquals("encouragement", vm.uiState.value.personalContext)
@@ -455,6 +462,7 @@ class SettingsViewModelTest {
             personalContextRepository = personalContextRepository,
             eveningInvitationRepository = eveningInvitationRepository,
             eveningInvitationScheduler = eveningInvitationScheduler,
+            historyUploadRepository = historyUploadRepository,
         )
         advanceUntilIdle()
         assertFalse(vm.uiState.value.eveningInvitationEnabled)
