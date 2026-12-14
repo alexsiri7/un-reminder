@@ -484,4 +484,36 @@ class SettingsViewModelTest {
         coVerify { eveningInvitationRepository.setTime(LocalTime.of(19, 45)) }
         coVerify { eveningInvitationScheduler.reschedule() }
     }
+
+    // --- history upload ---
+
+    @Test
+    fun `history upload settings initialize from repository`() = runTest {
+        val uploadedAt = Instant.parse("2026-12-13T08:30:00Z")
+        every { historyUploadRepository.enabled } returns flowOf(false)
+        every { historyUploadRepository.lastUploadedAt } returns flowOf(uploadedAt)
+        val vm = SettingsViewModel(
+            context = context,
+            triggerPipeline = triggerPipeline,
+            triggerRepository = triggerRepository,
+            habitRepository = habitRepository,
+            geofenceManager = geofenceManager,
+            locationReconciler = locationReconciler,
+            activityRecognitionManager = activityRecognitionManager,
+            personalContextRepository = personalContextRepository,
+            eveningInvitationRepository = eveningInvitationRepository,
+            eveningInvitationScheduler = eveningInvitationScheduler,
+            historyUploadRepository = historyUploadRepository,
+        )
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.historyUploadEnabled)
+        assertEquals(uploadedAt, vm.uiState.value.historyLastUploadedAt)
+    }
+
+    @Test
+    fun `setHistoryUploadEnabled persists to repository`() = runTest {
+        viewModel.setHistoryUploadEnabled(false)
+        advanceUntilIdle()
+        coVerify { historyUploadRepository.setEnabled(false) }
+    }
 }
