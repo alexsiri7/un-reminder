@@ -63,18 +63,26 @@ npm run tokens -- mint --label <name>   # prints ur1_<id>_<secret> once and stor
 npm run tokens -- mint --label <name> --integrity-exempt   # same, but skips the Play Integrity gate; expires in 90 days
 npm run tokens -- mint --label <name> --integrity-exempt --days 30   # an exempt token that expires sooner or later
 npm run tokens -- mint --label <name> --daily-cap-cents 50 --monthly-cap-cents 500   # own spend caps
-npm run tokens -- disable <id>          # revoke: the token answers 401 from the next request
-npm run tokens -- enable <id>
+npm run tokens -- revoke <id>           # the token answers 401 from the next request; its record is deleted 30 days later
+npm run tokens -- revoke <id> --purge   # delete the record now, e.g. on a user's deletion request
+npm run tokens -- enable <id>           # undo a revoke within those 30 days
 npm run tokens -- caps <id> --daily-cap-cents 50   # replace the token's cap overrides; omitted ⇒ default
 npm run tokens -- backfill-expiry       # give exempt tokens minted before they expired an expiry
+npm run tokens -- backfill-retention    # schedule the deletion of records revoked or expired before they were deleted
 npx wrangler kv key list --binding UR_SPEND --remote --prefix user:<id>:   # one token's spend counters
-npx wrangler kv key delete --binding UR_TOKENS --remote token:<id>   # erase a record on a user's deletion request
 npx wrangler kv key list --binding UR_HISTORY --remote --prefix <id>:   # the keys of a token's uploaded history
 npx wrangler kv bulk delete --binding UR_HISTORY --remote keys.json   # erase them: a JSON array of the listed names
 ```
 
-A token record is kept until deleted, even once disabled or expired, and the privacy policy (`docs/privacy.html`) promises users that it is
-deleted when they ask, by the token id the app shows them; `disable` alone does not honour that.
+`disable` is an alias of `revoke`. A token record is kept while its token is enabled and unexpired.
+Once it is revoked, or expires, KV deletes it 30 days later through the key's expiration, which
+every `npm run tokens` write sets; an exempt token's record therefore goes 30 days after its
+`expiresAt`, and `enable` within those 30 days keeps it again. Editing a revoked record never extends
+its 30 days. Records revoked or expired before deletion existed carry no expiration until
+`backfill-retention` gives them one: 30 days after their expiry, or from the run for a revoked
+one; run it once against production after deploying. The privacy policy (`docs/privacy.html`)
+promises users that their record is deleted at once when they ask, by the token id the app shows
+them; `revoke <id> --purge` honours that.
 
 `<id>` is the 16-hex-character middle part of the token; the app shows the stored token's
 `ur1_<id>` prefix so a user can tell you which one to revoke without revealing the secret.
@@ -245,7 +253,7 @@ missing, not a string or empty after that answers `400`.
 ```
 
 The token is returned this once. Its record is labelled `self:<deviceLabel>`, sits on the default
-spend caps, is not integrity-exempt and is revoked like any other (`npm run tokens -- disable <id>`).
+spend caps, is not integrity-exempt and is revoked like any other (`npm run tokens -- revoke <id>`).
 
 Abuse bounds: the route sits behind `REQUEST_LIMITER` and the tighter `REGISTER_LIMITER` (two
 attempts a minute per network), and at most `UR_MAX_REGISTRATIONS_PER_DAY`

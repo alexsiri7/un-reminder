@@ -5,7 +5,7 @@ id: 019
 status: done
 title: 'Multi-tenant Worker: per-user tokens with salted-hash storage and per-user
   spend caps'
-updated: '2026-09-28'
+updated: '2026-12-16'
 ---
 
 ## Why
@@ -32,6 +32,8 @@ Salted hashing is used here for storage, not transit. A client must possess what
 
 **Nothing else becomes multi-user.** Habits, variants, locations, windows, outcomes and growth counters all remain local to the device. There is no server-side user data beyond a token hash and a spend counter, and no sync, sharing or account recovery. This requirement makes the *Worker* multi-tenant; the app stays single-user and local-first.
 
+**Revoked and expired token records are deleted.** A token's record is kept while the token is active. Once it is revoked or expires, the record is deleted 30 days later, through the KV key's own expiration so nothing has to run on a schedule. The operator can also purge a record at once, which is how a user's deletion request is honoured.
+
 ## Issues
 
-_None yet._
+- #520 — token records are deleted 30 days after revocation or expiry

@@ -8,7 +8,9 @@ import {
   createTokenRecord,
   describeToken,
   hashToken as mintSideHashToken,
+  kvExpiration,
   mintToken,
+  retentionDeadline,
   tokenKey as mintSideTokenKey,
 } from '../../scripts/tokenRecord.mjs'
 
@@ -143,7 +145,7 @@ describe('describeToken (the `list` subcommand)', () => {
   it('shows a self-registered token on the defaults, and never its hash or salt', async () => {
     const record = await workerCreateTokenRecord(TOKEN, 'self:Pixel 8', now)
     const line = describeToken(ID, record)
-    expect(line).toBe(`${ID}  enabled   2026-09-15T00:00:00.000Z  no expiry  caps default/default  integrity-gated   "self:Pixel 8"`)
+    expect(line).toBe(`${ID}  enabled   2026-09-15T00:00:00.000Z  no expiry  kept  caps default/default  integrity-gated   "self:Pixel 8"`)
     expect(line).not.toContain(record.hash)
     expect(line).not.toContain(record.salt)
   })
@@ -154,9 +156,69 @@ describe('describeToken (the `list` subcommand)', () => {
       expiresAt: new Date('2026-12-14T00:00:00Z'),
       dailyCapCents: 50,
     })
-    expect(describeToken(ID, { ...record, enabled: false })).toBe(
-      `${ID}  disabled  2026-09-15T00:00:00.000Z  expires 2026-12-14T00:00:00.000Z  caps 50/default  integrity-exempt  "alex-dev"`,
+    expect(describeToken(ID, { ...record, enabled: false }, new Date('2026-10-15T00:00:00Z'))).toBe(
+      `${ID}  disabled  2026-09-15T00:00:00.000Z  expires 2026-12-14T00:00:00.000Z  deleted after 2026-10-15T00:00:00.000Z  caps 50/default  integrity-exempt  "alex-dev"`,
     )
+  })
+})
+
+describe('retentionDeadline (deletion of revoked and expired records)', () => {
+  const now = new Date('2026-12-16T00:00:00Z')
+  const active = () => createTokenRecord(TOKEN, 'self:Pixel 8', new Date('2026-01-01T00:00:00Z'))
+  const exempt = (expiresAt: string) =>
+    createTokenRecord(TOKEN, 'alex-dev', new Date('2026-12-01T00:00:00Z'), { integrityExempt: true, expiresAt: new Date(expiresAt) })
+
+  it('keeps an enabled record that never expires', async () => {
+    const record = await active()
+    expect(retentionDeadline(record, record, now, undefined)).toBeNull()
+  })
+
+  it('deletes an expiring record 30 days after its expiry', async () => {
+    const record = await exempt('2027-03-01T00:00:00Z')
+    expect(retentionDeadline(record, record, now, undefined)).toEqual(new Date('2027-03-31T00:00:00Z'))
+  })
+
+  it('deletes a record 30 days after it is revoked', async () => {
+    const record = await active()
+    expect(retentionDeadline(record, { ...record, enabled: false }, now, undefined)).toEqual(new Date('2027-01-15T00:00:00Z'))
+  })
+
+  it('deletes a record revoked after it expired 30 days after its expiry', async () => {
+    const record = await exempt('2026-12-10T00:00:00Z')
+    expect(retentionDeadline(record, { ...record, enabled: false }, now, undefined)).toEqual(new Date('2027-01-09T00:00:00Z'))
+  })
+
+  it('never extends the clock of a record that was already revoked', async () => {
+    const revoked = { ...(await active()), enabled: false }
+    const scheduled = new Date('2026-12-20T00:00:00Z')
+    expect(retentionDeadline(revoked, applyCaps(revoked, { dailyCapCents: 10 }), now, scheduled)).toEqual(scheduled)
+  })
+
+  it('starts the clock now for a record revoked before records were deleted', async () => {
+    const revoked = { ...(await active()), enabled: false }
+    expect(retentionDeadline(revoked, revoked, now, undefined)).toEqual(new Date('2027-01-15T00:00:00Z'))
+  })
+
+  it('keeps a re-enabled record again', async () => {
+    const revoked = { ...(await active()), enabled: false }
+    expect(retentionDeadline(revoked, { ...revoked, enabled: true }, now, new Date('2026-12-20T00:00:00Z'))).toBeNull()
+  })
+})
+
+describe('kvExpiration', () => {
+  const now = new Date('2026-12-16T00:00:00Z')
+
+  it('stores a kept record without expiration', () => {
+    expect(kvExpiration(null, now)).toBeNull()
+  })
+
+  it('deletes a record whose retention is over, or ends sooner than KV accepts', () => {
+    expect(kvExpiration(new Date('2026-12-01T00:00:00Z'), now)).toBe('delete')
+    expect(kvExpiration(new Date('2026-12-16T00:00:30Z'), now)).toBe('delete')
+  })
+
+  it('expires a later deadline at that unix second, rounded up', () => {
+    expect(kvExpiration(new Date('2027-01-15T00:00:00.500Z'), now)).toBe(1799971201)
   })
 })
 

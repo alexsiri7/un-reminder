@@ -63,13 +63,51 @@ export function backfilledExpiry({ integrityExempt, expiresAt, createdAt }, now)
   return lifetimeEnd > earliest ? lifetimeEnd : earliest
 }
 
-/** One `list` line for the record stored under `token:<id>`; the hash and salt are never shown. */
-export function describeToken(id, { label, createdAt, enabled, integrityExempt, expiresAt, dailyCapCents, monthlyCapCents }) {
+/** A revoked or expired token's record is deleted this many days later, by KV expiration (#520). */
+export const RETENTION_DAYS = 30
+
+/**
+ * When the record [next], replacing [stored], is to be deleted: [RETENTION_DAYS] after it expires
+ * or is revoked, whichever comes first; null while it is enabled and never expires. [scheduled] is
+ * the deletion KV already holds for the key: a record that was already revoked keeps that clock, so
+ * editing it never extends its retention. One revoked before retention existed has none, and its
+ * clock starts at [now].
+ */
+export function retentionDeadline(stored, next, now, scheduled) {
+  const candidates = []
+  if (next.expiresAt !== undefined) candidates.push(daysAfter(new Date(next.expiresAt), RETENTION_DAYS))
+  if (!next.enabled) {
+    const revokedNow = stored.enabled || scheduled === undefined
+    candidates.push(revokedNow ? daysAfter(now, RETENTION_DAYS) : scheduled)
+  }
+  if (candidates.length === 0) return null
+  return new Date(Math.min(...candidates.map((date) => date.getTime())))
+}
+
+/** Cloudflare KV refuses an expiration less than this far in the future. */
+export const KV_MIN_EXPIRATION_MS = 60 * 1000
+
+/**
+ * How to write a record due for deletion at [deadline]: null to store it without expiration,
+ * 'delete' when its retention is already over, else the KV expiration in unix seconds.
+ */
+export function kvExpiration(deadline, now) {
+  if (deadline === null) return null
+  if (deadline.getTime() < now.getTime() + KV_MIN_EXPIRATION_MS) return 'delete'
+  return Math.ceil(deadline.getTime() / 1000)
+}
+
+/**
+ * One `list` line for the record stored under `token:<id>`, which KV deletes at [deletesAt] if
+ * that is set; the hash and salt are never shown.
+ */
+export function describeToken(id, { label, createdAt, enabled, integrityExempt, expiresAt, dailyCapCents, monthlyCapCents }, deletesAt) {
   return [
     id,
     enabled ? 'enabled ' : 'disabled',
     createdAt,
     expiresAt === undefined ? 'no expiry' : `expires ${expiresAt}`,
+    deletesAt === undefined ? 'kept' : `deleted after ${deletesAt.toISOString()}`,
     `caps ${dailyCapCents ?? 'default'}/${monthlyCapCents ?? 'default'}`,
     integrityExempt ? 'integrity-exempt' : 'integrity-gated ',
     JSON.stringify(label),
