@@ -39,7 +39,7 @@
   <li>a device label made from your phone's manufacturer and model, prefixed with <code>self:</code>, for example "self:Google Pixel 8";</li>
   <li>when the token was created, whether it is enabled, and any spending limit set for it.</li>
 </ul>
-<p>The service also keeps running cost totals per token ID, which expire at the end of each day and each month. The token record itself has no automatic expiry: it stays until it is deleted. Uninstalling the app does not delete it; reinstalling registers a new one.</p>
+<p>The service also keeps running cost totals per token ID, which expire at the end of each day and each month. The token record is kept while its token is in use. Once the developer revokes the token, or the token expires, the record is deleted automatically 30 days later. Tokens of installs from Google Play do not expire, so uninstalling the app does not delete the record; reinstalling registers a new one.</p>
 <p>To have your record removed, follow the steps under Data deletion.</p>
 <p>Registration and every AI request also carry a Google Play Integrity token, which Google Play creates on your phone and the developer's service sends to Google to check that the request comes from an unmodified copy of the app on a genuine device. Google handles that data under the Google Play terms.</p>
 <p>Cloudflare, which hosts the service, sees the IP address of each request; the service uses it only to rate-limit requests and does not store it. When a request is refused or fails, the service's short-lived operational logs can include the token ID and device label, and its error reports to Sentry can include the token ID.</p>
@@ -82,7 +82,7 @@
 
 <h2>Data deletion</h2>
 <p>Uninstalling the app, or clearing its storage, deletes everything stored on your phone. It does not delete the token record, the uploaded trigger history, published feedback or crash reports, which the developer deletes on request. Requests go through GitHub issues, which need a free GitHub account.</p>
-<p>To have your token record and the trigger history uploaded under it removed:</p>
+<p>To have your token record and the trigger history uploaded under it removed (the developer then deletes the record at once, without waiting the 30 days that follow a revocation):</p>
 <ol>
   <li>Note the token ID shown in the app under Settings → cloud ai settings (it starts with <code>ur1_</code>). The app is the only place it is shown, so do this before uninstalling.</li>
   <li>Uninstall the app. While it is installed it registers again, creating a new record, the next time it needs the AI service.</li>

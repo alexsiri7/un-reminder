@@ -9,7 +9,11 @@ import { timingSafeEqual } from './timing'
  */
 export const TOKEN_PATTERN = /^ur1_([0-9a-f]{16})_[0-9a-f]{64}$/
 
-/** KV value under `token:<id>`. The plaintext token is never stored. */
+/**
+ * KV value under `token:<id>`. The plaintext token is never stored. Once disabled or past
+ * `expiresAt`, the record is deleted by KV expiration 30 days later, which `npm run tokens` sets
+ * (`retentionDeadline` in scripts/tokenRecord.mjs).
+ */
 export interface TokenRecord {
   hash: string
   salt: string

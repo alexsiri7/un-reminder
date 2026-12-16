@@ -4,7 +4,7 @@ github_issue: 439
 id: 16
 status: done
 title: 'Self-registration: the app obtains its own Worker token via Play Integrity'
-updated: '2026-10-03'
+updated: '2026-12-16'
 ---
 
 ## Why
@@ -27,7 +27,7 @@ It also leaves a stale-halves problem. The app is shipped through Play and the t
 
 **Manual tokens remain the sideload path.** Minting a token by hand and pasting it into the app stays supported, moved under an advanced control in the cloud settings rather than being the first thing a user sees. This is the path for debug builds and for installs Play does not recognise, which cannot pass the integrity gate and so cannot register; the integrity-exempt token from 019 continues to exist for exactly these.
 
-**Revocation still works per device.** A self-registered token carries a device label so that Alex can tell installs apart when listing tokens, and self-registered tokens appear in the same listing as minted ones. When a token is revoked, the app treats the rejection as "no token" and registers again rather than retrying the dead token forever; a revoked install therefore comes back with a new token and a new record, which is the intended behaviour. Revocation is for cutting off a token that has leaked or run away, not for banning a device: a Play-verified install can always register again, and this requirement does not try to prevent that.
+**Revocation still works per device.** A self-registered token carries a device label so that Alex can tell installs apart when listing tokens, and self-registered tokens appear in the same listing as minted ones. When a token is revoked, the app treats the rejection as "no token" and registers again rather than retrying the dead token forever; a revoked install therefore comes back with a new token and a new record, which is the intended behaviour. The revoked record is deleted 30 days later (req 019), so it does not linger. Revocation is for cutting off a token that has leaked or run away, not for banning a device: a Play-verified install can always register again, and this requirement does not try to prevent that.
 
 **Nothing else changes.** Per-user spend caps and the service-wide backstop apply to self-registered tokens as they do to any other. The integrity gate on generation stays in place; registration adds a second use of the verdict, it does not weaken the first. And the app remains single-user and local-first as requirement 019 left it: the Worker still holds nothing about a user beyond a token hash, a label and a spend counter.
 
@@ -37,3 +37,4 @@ It also leaves a stale-halves problem. The app is shipped through Play and the t
 - #436 — worker: registration route mints a per-user token for a Play-verified install
 - #437 — app: self-register with the Worker on first launch instead of pasting a minted token
 - #438 — worker: tokens admin lists self-registered tokens; docs and req 019 text updated for self-registration
+- #520 — a revoked token's record is deleted 30 days later

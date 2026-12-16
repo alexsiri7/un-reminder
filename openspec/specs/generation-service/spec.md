@@ -18,7 +18,7 @@ The service SHALL generate a batch of notification variants for a habit — give
 
 ### Requirement: Each install holds its own token
 
-Every generation request SHALL carry a per-user bearer token. The service SHALL store only a salted hash of each token, compare in constant time, and reject an unknown, disabled or expired token with 401. Integrity-exempt tokens SHALL expire. There SHALL be no shared secret. The operator SHALL be able to mint, list (with label, creation time, expiry, enabled state, caps and exemption), disable, re-enable and set per-token caps from the command line.
+Every generation request SHALL carry a per-user bearer token. The service SHALL store only a salted hash of each token, compare in constant time, and reject an unknown, disabled or expired token with 401. Integrity-exempt tokens SHALL expire. There SHALL be no shared secret. The operator SHALL be able to mint, list (with label, creation time, expiry, enabled state, caps and exemption), revoke (disable), re-enable, purge and set per-token caps from the command line.
 
 #### Scenario: Revoked token
 - GIVEN the operator disabled token ur1_ab12
@@ -29,6 +29,20 @@ Every generation request SHALL carry a per-user bearer token. The service SHALL 
 - GIVEN an integrity-exempt token past its expiry
 - WHEN a generation request is sent with it
 - THEN it is rejected with 401
+
+### Requirement: Token records are deleted after revocation or expiry
+
+The record of an enabled, unexpired token SHALL be kept. The record of a revoked or expired token SHALL be deleted 30 days after it was revoked or expired. The operator SHALL be able to delete a record at once.
+
+#### Scenario: Revoked token record is deleted
+- GIVEN the operator revoked token ur1_ab12
+- WHEN 30 days have passed
+- THEN its record no longer exists
+
+#### Scenario: Record purged on request
+- GIVEN a user asks for their token record to be deleted
+- WHEN the operator purges it
+- THEN its record no longer exists at once
 
 ### Requirement: Only genuine Play builds may generate
 
