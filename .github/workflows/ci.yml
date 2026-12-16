@@ -73,6 +73,16 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true'
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
+      # Robolectric downloads its android-all SDK jar (~150 MB) into ~/.m2 itself, outside
+      # Gradle, in one attempt with no retry, so setup-gradle never caches it. Uncached, a
+      # single network blip on that fetch fails every Robolectric test in the run (#609).
+      - name: Cache Robolectric SDK jars
+        if: needs.changes.outputs.docs_only != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+
       - name: Lint
         if: needs.changes.outputs.docs_only != 'true'
         run: ./gradlew lint --stacktrace
