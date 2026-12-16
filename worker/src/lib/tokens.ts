@@ -18,6 +18,8 @@ export interface TokenRecord {
   enabled: boolean
   /** Skips the Play Integrity gate; minted for debug builds, absent on every other record. */
   integrityExempt?: boolean
+  /** ISO instant after which the token answers 401; `npm run tokens -- mint --integrity-exempt` sets it. */
+  expiresAt?: string
   /** Spend caps in cents, positive integers; absent ⇒ UR_USER_DAILY_CAP_CENTS / UR_USER_MONTHLY_CAP_CENTS. */
   dailyCapCents?: number
   monthlyCapCents?: number
@@ -60,6 +62,7 @@ export async function createTokenRecord(token: string, label: string, now: Date)
 }
 
 const isCapCents = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isInteger(value) && value > 0)
+const isInstant = (value: unknown) => value === undefined || (typeof value === 'string' && !Number.isNaN(Date.parse(value)))
 
 function isTokenRecord(value: unknown): value is TokenRecord {
   if (typeof value !== 'object' || value === null) return false
@@ -71,14 +74,15 @@ function isTokenRecord(value: unknown): value is TokenRecord {
     typeof record.createdAt === 'string' &&
     typeof record.enabled === 'boolean' &&
     (record.integrityExempt === undefined || typeof record.integrityExempt === 'boolean') &&
+    isInstant(record.expiresAt) &&
     isCapCents(record.dailyCapCents) &&
     isCapCents(record.monthlyCapCents)
   )
 }
 
 /**
- * Resolves a presented token to its identity, or null when it is malformed, unknown, wrong or
- * disabled. A KV failure propagates so the caller can fail closed rather than open.
+ * Resolves a presented token to its identity, or null when it is malformed, unknown, wrong,
+ * disabled or expired. A KV failure propagates so the caller can fail closed rather than open.
  */
 export async function verifyToken(kv: Pick<KVNamespace, 'get'>, token: string): Promise<TokenIdentity | null> {
   const id = parseTokenId(token)
@@ -92,6 +96,10 @@ export async function verifyToken(kv: Pick<KVNamespace, 'get'>, token: string): 
   if (!timingSafeEqual(await hashToken(record.salt, token), record.hash)) return null
   if (!record.enabled) {
     console.warn('[auth] disabled token', { id, label: record.label })
+    return null
+  }
+  if (record.expiresAt !== undefined && Date.parse(record.expiresAt) <= Date.now()) {
+    console.warn('[auth] expired token', { id, label: record.label })
     return null
   }
   return {

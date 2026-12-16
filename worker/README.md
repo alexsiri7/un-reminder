@@ -60,18 +60,20 @@ token, so a minted one is printed exactly once; keep it or mint another.
 ```bash
 npm run tokens -- list                  # every token, minted or self-registered; never the secret
 npm run tokens -- mint --label <name>   # prints ur1_<id>_<secret> once and stores its hash
-npm run tokens -- mint --label <name> --integrity-exempt   # same, but skips the Play Integrity gate
+npm run tokens -- mint --label <name> --integrity-exempt   # same, but skips the Play Integrity gate; expires in 90 days
+npm run tokens -- mint --label <name> --integrity-exempt --days 30   # an exempt token that expires sooner or later
 npm run tokens -- mint --label <name> --daily-cap-cents 50 --monthly-cap-cents 500   # own spend caps
 npm run tokens -- disable <id>          # revoke: the token answers 401 from the next request
 npm run tokens -- enable <id>
 npm run tokens -- caps <id> --daily-cap-cents 50   # replace the token's cap overrides; omitted ⇒ default
+npm run tokens -- backfill-expiry       # give exempt tokens minted before they expired an expiry
 npx wrangler kv key list --binding UR_SPEND --remote --prefix user:<id>:   # one token's spend counters
 npx wrangler kv key delete --binding UR_TOKENS --remote token:<id>   # erase a record on a user's deletion request
 npx wrangler kv key list --binding UR_HISTORY --remote --prefix <id>:   # the keys of a token's uploaded history
 npx wrangler kv bulk delete --binding UR_HISTORY --remote keys.json   # erase them: a JSON array of the listed names
 ```
 
-A token record has no expiry, and the privacy policy (`docs/privacy.html`) promises users that it is
+A token record is kept until deleted, even once disabled or expired, and the privacy policy (`docs/privacy.html`) promises users that it is
 deleted when they ask, by the token id the app shows them; `disable` alone does not honour that.
 
 `<id>` is the 16-hex-character middle part of the token; the app shows the stored token's
@@ -79,6 +81,12 @@ deleted when they ask, by the token id the app shows them; `disable` alone does 
 
 `--integrity-exempt` is for debug builds and sideloaded APKs, which Play never recognises
 (see "Play Integrity" below). The flag is fixed at mint time; to change it, mint a new token.
+Because such a token skips that gate, it expires: 90 days after minting, or after `--days <n>`,
+from when on it answers 401 like a disabled one; mint a new one to keep a debug build working.
+Self-registered tokens and tokens minted without the flag do not expire. Exempt tokens minted
+before expiry existed carry none until `backfill-expiry` gives them one, 90 days after their
+creation but no sooner than 30 days from the run; run it once against production after deploying.
+A record whose `expiresAt` is not an ISO timestamp is malformed and answers 401 until fixed.
 
 Each token spends against its own daily and monthly counters, capped by `UR_USER_DAILY_CAP_CENTS` /
 `UR_USER_MONTHLY_CAP_CENTS` unless the record carries its own `--daily-cap-cents` /
