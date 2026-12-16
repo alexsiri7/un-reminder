@@ -1835,7 +1835,7 @@ describe('un-reminder-worker', () => {
       }
     })
 
-    it('fails closed and counts nothing when the token record cannot be stored', async () => {
+    it('fails closed when the token record cannot be stored, still spending the day\'s slot', async () => {
       const put = vi.spyOn(env.UR_TOKENS, 'put').mockRejectedValue(new Error('kv down'))
       try {
         const body = registerBody()
@@ -1843,24 +1843,25 @@ describe('un-reminder-worker', () => {
         const res = await postRegister(testEnv(), body, 'play-token')
         expect(res.status).toBe(503)
         expect(await res.json()).not.toHaveProperty('token')
-        expect(await env.UR_SPEND.get(registrationsKey())).toBeNull()
+        expect(await env.UR_SPEND.get(registrationsKey())).toBe('1')
       } finally {
         put.mockRestore()
       }
     })
 
-    it('still returns the stored token when the registration counter cannot be written', async () => {
+    it('fails closed and mints nothing when the registration counter cannot be written', async () => {
+      const before = await tokenCount()
       const put = vi.spyOn(env.UR_SPEND, 'put').mockRejectedValue(new Error('kv down'))
       try {
         const body = registerBody()
         await mockIntegrityDecode(body)
         const res = await postRegister(testEnv(), body, 'play-token')
-        expect(res.status).toBe(200)
-        const { id } = (await res.json()) as { id: string }
-        expect(await env.UR_TOKENS.get(tokenKey(id))).not.toBeNull()
+        expect(res.status).toBe(503)
+        expect(await res.json()).toEqual({ error: 'Registration unavailable' })
       } finally {
         put.mockRestore()
       }
+      expect(await tokenCount()).toBe(before)
     })
 
     it('returns 503 when UR_MAX_REGISTRATIONS_PER_DAY is not a number', async () => {

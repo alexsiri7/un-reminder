@@ -61,10 +61,10 @@ The service SHALL offer an unauthenticated registration route that accepts a dev
 
 ### Requirement: Self-registration is bounded
 
-Registration SHALL fail closed when Google or the registration counter cannot be read, SHALL be rate-limited per caller, and SHALL stop at a service-wide daily ceiling with a distinct, reportable refusal.
+Registration SHALL fail closed when Google or the registration counter cannot be read or written, SHALL be rate-limited per caller, and SHALL stop at a service-wide daily ceiling with a distinct, reportable refusal.
 
 #### Scenario: Verdict cannot be checked
-- GIVEN Google or the registration counter cannot be read
+- GIVEN Google or the registration counter cannot be read or written
 - WHEN an install registers
 - THEN it is refused and no token is minted
 

@@ -36,9 +36,10 @@ function reportRejection(reason: string, extra: Record<string, unknown> = {}) {
 /**
  * The auth bootstrap: a Play-verified install trades an integrity token bound to this request's
  * body for its own per-user token. Unauthenticated by design, so it fails closed whenever Google
- * or the registration counter cannot be read, and the daily ceiling is checked before the decode
- * so an exhausted day costs no decode quota. REGISTER_LIMITER bounds how many decodes one network
- * can cost.
+ * or the registration counter cannot be read or written, and the daily ceiling is checked before
+ * the decode so an exhausted day costs no decode quota. The day's slot is counted before the token
+ * is minted, so a failed count never yields a token; a token that then fails to store still spends its slot.
+ * REGISTER_LIMITER bounds how many decodes one network can cost.
  */
 export async function registerHandler(c: Context<{ Bindings: Env }>) {
   const maxPerDay = parseInt(c.env.UR_MAX_REGISTRATIONS_PER_DAY, 10)
@@ -74,20 +75,19 @@ export async function registerHandler(c: Context<{ Bindings: Env }>) {
     return c.json(rejection.body, rejection.status)
   }
 
+  try {
+    await countRegistration(c.env.UR_SPEND)
+  } catch (err) {
+    console.error('[register] could not count the registration', err)
+    return c.json({ error: 'Registration unavailable' }, 503)
+  }
+
   const { id, token } = mintToken()
   try {
     await c.env.UR_TOKENS.put(tokenKey(id), JSON.stringify(await createTokenRecord(token, label, new Date())))
   } catch (err) {
     console.error('[register] could not store the token', err)
     return c.json({ error: 'Registration unavailable' }, 503)
-  }
-  try {
-    await countRegistration(c.env.UR_SPEND)
-  } catch (err) {
-    console.error('[register] could not count the registration', err, { id })
-    Sentry.captureException(err instanceof Error ? err : new Error(String(err)), {
-      tags: { component: 'register', failure: 'count-registration', token_id: id },
-    })
   }
 
   console.log('[register] registered')

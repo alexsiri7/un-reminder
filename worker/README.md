@@ -245,9 +245,11 @@ tokens are minted per UTC day across every install, counted in `UR_SPEND` under
 `registrations:day:<date>`. Past that it answers `429 { "error": "Daily registration limit reached" }`
 before any decode — distinct from the limiter's `429 { "error": "Rate limit exceeded" }`. The
 literals the app matches on are pinned in `test/fixtures/register-wire.txt`. If the counter cannot be
-read, or the token cannot be stored, it answers `503` and mints nothing. The count is written only
-after the token is stored; if that write fails the registration still succeeds, the day's count is
-one short, and the failure is reported to Sentry. Every registration
+read or written, or the token cannot be stored, it answers `503` and mints nothing. The count is
+written before the token is minted, so a failed count can no longer leave a token issued outside the
+ceiling; a token that then fails to store still spends its slot for the day. The count is still a
+soft ceiling: its read-modify-write is not atomic, so concurrent registrations can undercount
+(`src/lib/registrations.ts`). Every registration
 and every body, verdict or ceiling rejection is reported to Sentry (`component: register`) with its
 reason; the token never is.
 
@@ -259,6 +261,12 @@ requirement 020 chose not to do. The worst case is bounded by the registration l
 attempts a minute per network, `UR_MAX_REGISTRATIONS_PER_DAY` tokens a day across every install)
 and, for spend, by the service-wide `UR_DAILY_CAP_CENTS` / `UR_MONTHLY_CAP_CENTS` ceilings, which
 every token's spend counts against however many identities it is spread over.
+
+**Accepted risk: one network can use up the day.** The daily ceiling is service-wide and
+`REGISTER_LIMITER` only bounds a network per minute, so one caller retrying steadily can claim the
+whole day's `UR_MAX_REGISTRATIONS_PER_DAY` and lock every other install out until midnight UTC. This
+is accepted (#507): a per-caller daily bound would mean storing a caller identifier, which the
+service's storage clause rules out.
 
 An integrity token spent here cannot be replayed elsewhere: it is bound to this body's hash, and
 Google clears the verdicts of a token decoded twice.
