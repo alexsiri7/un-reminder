@@ -246,8 +246,10 @@ tokens are minted per UTC day across every install, counted in `UR_SPEND` under
 before any decode — distinct from the limiter's `429 { "error": "Rate limit exceeded" }`. The
 literals the app matches on are pinned in `test/fixtures/register-wire.txt`. If the counter cannot be
 read or written, or the token cannot be stored, it answers `503` and mints nothing. The count is
-written before the token is minted, so every token issued is counted; a token that then fails to
-store still spends its slot for the day. Every registration
+written before the token is minted, so a failed count can no longer leave a token issued outside the
+ceiling; a token that then fails to store still spends its slot for the day. The count is still a
+soft ceiling: its read-modify-write is not atomic, so concurrent registrations can undercount
+(`src/lib/registrations.ts`). Every registration
 and every body, verdict or ceiling rejection is reported to Sentry (`component: register`) with its
 reason; the token never is.
 

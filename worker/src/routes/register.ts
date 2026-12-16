@@ -38,7 +38,7 @@ function reportRejection(reason: string, extra: Record<string, unknown> = {}) {
  * body for its own per-user token. Unauthenticated by design, so it fails closed whenever Google
  * or the registration counter cannot be read or written, and the daily ceiling is checked before
  * the decode so an exhausted day costs no decode quota. The day's slot is counted before the token
- * is minted, so no token exists uncounted; a token that then fails to store still spends its slot.
+ * is minted, so a failed count never yields a token; a token that then fails to store still spends its slot.
  * REGISTER_LIMITER bounds how many decodes one network can cost.
  */
 export async function registerHandler(c: Context<{ Bindings: Env }>) {
