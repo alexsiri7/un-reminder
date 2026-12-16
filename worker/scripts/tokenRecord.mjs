@@ -18,8 +18,19 @@ export async function hashToken(salt, token) {
   return hex(new Uint8Array(digest))
 }
 
-/** Cap overrides are in cents; a record without one falls back to the Worker's UR_USER_*_CAP_CENTS. */
-export async function createTokenRecord(token, label, now, { integrityExempt = false, dailyCapCents, monthlyCapCents } = {}) {
+/** How long `mint --integrity-exempt` makes a token last unless `--days` says otherwise. */
+export const EXEMPT_TOKEN_DAYS = 90
+/** The least notice `backfill-expiry` gives an exempt token that was minted without an expiry. */
+export const BACKFILL_GRACE_DAYS = 30
+
+const DAY_MS = 24 * 60 * 60 * 1000
+export const daysAfter = (date, days) => new Date(date.getTime() + days * DAY_MS)
+
+/**
+ * Cap overrides are in cents; a record without one falls back to the Worker's UR_USER_*_CAP_CENTS.
+ * A record with [expiresAt] answers 401 from that instant on.
+ */
+export async function createTokenRecord(token, label, now, { integrityExempt = false, expiresAt, dailyCapCents, monthlyCapCents } = {}) {
   const salt = randomHex(16)
   return {
     hash: await hashToken(salt, token),
@@ -28,6 +39,7 @@ export async function createTokenRecord(token, label, now, { integrityExempt = f
     createdAt: now.toISOString(),
     enabled: true,
     ...(integrityExempt && { integrityExempt: true }),
+    ...(expiresAt !== undefined && { expiresAt: expiresAt.toISOString() }),
     ...(dailyCapCents !== undefined && { dailyCapCents }),
     ...(monthlyCapCents !== undefined && { monthlyCapCents }),
   }
@@ -39,12 +51,25 @@ export function applyCaps(record, caps) {
   return { ...rest, ...caps }
 }
 
+/**
+ * The expiry `backfill-expiry` gives an exempt record minted before exempt tokens expired:
+ * [EXEMPT_TOKEN_DAYS] after its creation, but never sooner than [BACKFILL_GRACE_DAYS] from [now].
+ * Null for a record that is not exempt or already has an expiry.
+ */
+export function backfilledExpiry({ integrityExempt, expiresAt, createdAt }, now) {
+  if (integrityExempt !== true || expiresAt !== undefined) return null
+  const lifetimeEnd = daysAfter(new Date(createdAt), EXEMPT_TOKEN_DAYS)
+  const earliest = daysAfter(now, BACKFILL_GRACE_DAYS)
+  return lifetimeEnd > earliest ? lifetimeEnd : earliest
+}
+
 /** One `list` line for the record stored under `token:<id>`; the hash and salt are never shown. */
-export function describeToken(id, { label, createdAt, enabled, integrityExempt, dailyCapCents, monthlyCapCents }) {
+export function describeToken(id, { label, createdAt, enabled, integrityExempt, expiresAt, dailyCapCents, monthlyCapCents }) {
   return [
     id,
     enabled ? 'enabled ' : 'disabled',
     createdAt,
+    expiresAt === undefined ? 'no expiry' : `expires ${expiresAt}`,
     `caps ${dailyCapCents ?? 'default'}/${monthlyCapCents ?? 'default'}`,
     integrityExempt ? 'integrity-exempt' : 'integrity-gated ',
     JSON.stringify(label),

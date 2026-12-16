@@ -18,12 +18,17 @@ The service SHALL generate a batch of notification variants for a habit — give
 
 ### Requirement: Each install holds its own token
 
-Every generation request SHALL carry a per-user bearer token. The service SHALL store only a salted hash of each token, compare in constant time, and reject an unknown or disabled token with 401. There SHALL be no shared secret. The operator SHALL be able to mint, list (with label, creation time, enabled state, caps and exemption), disable, re-enable and set per-token caps from the command line.
+Every generation request SHALL carry a per-user bearer token. The service SHALL store only a salted hash of each token, compare in constant time, and reject an unknown, disabled or expired token with 401. Integrity-exempt tokens SHALL expire. There SHALL be no shared secret. The operator SHALL be able to mint, list (with label, creation time, expiry, enabled state, caps and exemption), disable, re-enable and set per-token caps from the command line.
 
 #### Scenario: Revoked token
 - GIVEN the operator disabled token ur1_ab12
 - WHEN a request arrives with it
 - THEN the request is rejected with 401
+
+#### Scenario: Expired debug token
+- GIVEN an integrity-exempt token past its expiry
+- WHEN a generation request is sent with it
+- THEN it is rejected with 401
 
 ### Requirement: Only genuine Play builds may generate
 

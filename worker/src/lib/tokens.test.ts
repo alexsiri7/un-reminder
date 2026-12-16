@@ -4,6 +4,7 @@ import { TOKEN_PATTERN, createTokenRecord as workerCreateTokenRecord, hashToken,
 import tokenFormatFixture from '../../test/fixtures/token-format.txt?raw'
 import {
   applyCaps,
+  backfilledExpiry,
   createTokenRecord,
   describeToken,
   hashToken as mintSideHashToken,
@@ -80,6 +81,13 @@ describe('minting side (scripts/tokenRecord.mjs) agrees with the verifying side'
     expect(capped.dailyCapCents).toBe(100)
     expect(capped).not.toHaveProperty('monthlyCapCents')
   })
+
+  it('writes an expiry only when one is given', async () => {
+    const now = new Date('2026-09-15T00:00:00Z')
+    expect(await createTokenRecord(TOKEN, 'alex', now)).not.toHaveProperty('expiresAt')
+    const expiring = await createTokenRecord(TOKEN, 'alex', now, { integrityExempt: true, expiresAt: new Date('2026-12-14T00:00:00Z') })
+    expect(expiring.expiresAt).toBe('2026-12-14T00:00:00.000Z')
+  })
 })
 
 describe('minting side (self-registration) agrees with scripts/tokenRecord.mjs', () => {
@@ -135,16 +143,39 @@ describe('describeToken (the `list` subcommand)', () => {
   it('shows a self-registered token on the defaults, and never its hash or salt', async () => {
     const record = await workerCreateTokenRecord(TOKEN, 'self:Pixel 8', now)
     const line = describeToken(ID, record)
-    expect(line).toBe(`${ID}  enabled   2026-09-15T00:00:00.000Z  caps default/default  integrity-gated   "self:Pixel 8"`)
+    expect(line).toBe(`${ID}  enabled   2026-09-15T00:00:00.000Z  no expiry  caps default/default  integrity-gated   "self:Pixel 8"`)
     expect(line).not.toContain(record.hash)
     expect(line).not.toContain(record.salt)
   })
 
   it('shows a disabled, exempt, capped minted token as such', async () => {
-    const record = await createTokenRecord(TOKEN, 'alex-dev', now, { integrityExempt: true, dailyCapCents: 50 })
+    const record = await createTokenRecord(TOKEN, 'alex-dev', now, {
+      integrityExempt: true,
+      expiresAt: new Date('2026-12-14T00:00:00Z'),
+      dailyCapCents: 50,
+    })
     expect(describeToken(ID, { ...record, enabled: false })).toBe(
-      `${ID}  disabled  2026-09-15T00:00:00.000Z  caps 50/default  integrity-exempt  "alex-dev"`,
+      `${ID}  disabled  2026-09-15T00:00:00.000Z  expires 2026-12-14T00:00:00.000Z  caps 50/default  integrity-exempt  "alex-dev"`,
     )
+  })
+})
+
+describe('backfilledExpiry (the `backfill-expiry` subcommand)', () => {
+  const now = new Date('2026-12-16T00:00:00Z')
+  const exempt = (createdAt: string) => createTokenRecord(TOKEN, 'alex-dev', new Date(createdAt), { integrityExempt: true })
+
+  it('gives a recently minted exempt token 90 days from its creation', async () => {
+    expect(backfilledExpiry(await exempt('2026-12-01T00:00:00Z'), now)).toEqual(new Date('2027-03-01T00:00:00Z'))
+  })
+
+  it('gives an exempt token past those 90 days 30 days from now', async () => {
+    expect(backfilledExpiry(await exempt('2026-01-01T00:00:00Z'), now)).toEqual(new Date('2027-01-15T00:00:00Z'))
+  })
+
+  it('leaves a token that already expires, or is integrity-gated, alone', async () => {
+    const expiring = await createTokenRecord(TOKEN, 'alex-dev', now, { integrityExempt: true, expiresAt: new Date('2027-06-01T00:00:00Z') })
+    expect(backfilledExpiry(expiring, now)).toBeNull()
+    expect(backfilledExpiry(await createTokenRecord(TOKEN, 'alex', new Date('2026-01-01T00:00:00Z')), now)).toBeNull()
   })
 })
 
@@ -212,6 +243,43 @@ describe('verifyToken', () => {
     try {
       const record = await seed(TOKEN, 'alex')
       await env.UR_TOKENS.put(tokenKey(ID), JSON.stringify({ ...record, integrityExempt: 'yes' }))
+      expect(await verifyToken(env.UR_TOKENS, TOKEN)).toBeNull()
+      expect(error).toHaveBeenCalledWith('[auth] malformed token record', { id: ID })
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('accepts an exempt token before its expiry', async () => {
+    const record = await createTokenRecord(TOKEN, 'alex-dev', new Date(), { integrityExempt: true, expiresAt: new Date(Date.now() + 60_000) })
+    await env.UR_TOKENS.put(tokenKey(ID), JSON.stringify(record))
+    expect(await verifyToken(env.UR_TOKENS, TOKEN)).toEqual({ id: ID, label: 'alex-dev', integrityExempt: true })
+  })
+
+  it('returns null for an expired token', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const record = await createTokenRecord(TOKEN, 'alex-dev', new Date('2026-09-15T00:00:00Z'), {
+        integrityExempt: true,
+        expiresAt: new Date(Date.now() - 60_000),
+      })
+      await env.UR_TOKENS.put(tokenKey(ID), JSON.stringify(record))
+      expect(await verifyToken(env.UR_TOKENS, TOKEN)).toBeNull()
+      expect(warn).toHaveBeenCalledWith('[auth] expired token', { id: ID, label: 'alex-dev' })
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it.each([
+    ['a number', 1_800_000_000_000],
+    ['not a date', 'next year'],
+    ['null', null],
+  ])('treats a record whose expiry is %s as malformed', async (_name, expiresAt) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const record = await seed(TOKEN, 'alex')
+      await env.UR_TOKENS.put(tokenKey(ID), JSON.stringify({ ...record, integrityExempt: true, expiresAt }))
       expect(await verifyToken(env.UR_TOKENS, TOKEN)).toBeNull()
       expect(error).toHaveBeenCalledWith('[auth] malformed token record', { id: ID })
     } finally {
