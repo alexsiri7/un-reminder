@@ -178,8 +178,8 @@ switch (command) {
     if (!id || id.startsWith('--')) usage()
     const caps = capsFromArgs(flags)
     const record = getRecord(id)
-    writeRecord(id, record, applyCaps(record, caps), scheduledDeletion(id))
-    console.log(`Token ${id} ("${record.label}") caps ${describeCaps(caps)}.`)
+    const deletion = writeRecord(id, record, applyCaps(record, caps), scheduledDeletion(id))
+    console.log(`Token ${id} ("${record.label}") caps ${describeCaps(caps)}; ${describeDeletion(deletion)}.`)
     break
   }
   case 'backfill-expiry': {
