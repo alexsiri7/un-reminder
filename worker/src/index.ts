@@ -5,7 +5,7 @@ import { authMiddleware } from './middleware/auth'
 import { integrityMiddleware } from './middleware/integrity'
 import { rateLimitMiddleware, registerRateLimitMiddleware, tokenRateLimitMiddleware } from './middleware/rateLimit'
 import { spendGate } from './middleware/spendGate'
-import { healthHandler } from './routes/health'
+import { healthHandler, statusHandler } from './routes/health'
 import { generateBatchHandler } from './routes/generateBatch'
 import { habitFieldsHandler } from './routes/habitFields'
 import { registerHandler } from './routes/register'
@@ -15,7 +15,7 @@ import { sentryOptions } from './lib/sentryOptions'
 
 const app = new Hono<{ Bindings: Env }>()
 
-// Public — no auth
+// Public — no auth, so it carries only status and generation version
 app.get('/v1/health', healthHandler)
 
 // The auth bootstrap — no bearer token; the route runs its own integrity check (routes/register.ts)
@@ -31,12 +31,14 @@ for (const path of ['/v1/generate/*', '/v1/habit-fields']) {
 app.post('/v1/generate/batch', generateBatchHandler)
 app.post('/v1/habit-fields', habitFieldsHandler)
 
-// Trigger history: the app uploads it, a Claude session reads it back over MCP. Neither spends on
-// an LLM nor can a Claude session attest with Play Integrity, so no integrity check or spend gate.
-for (const path of ['/v1/history', '/mcp']) {
+// Service status and trigger history (the app uploads it, a Claude session reads it back over MCP).
+// None spends on an LLM, a Claude session cannot attest with Play Integrity, and status must still
+// answer once a cap is reached, so no integrity check or spend gate.
+for (const path of ['/v1/status', '/v1/history', '/mcp']) {
   app.use(path, rateLimitMiddleware, authMiddleware, tokenRateLimitMiddleware)
 }
 
+app.get('/v1/status', statusHandler)
 app.post('/v1/history', historyUploadHandler)
 app.post('/mcp', mcpHandler)
 app.on(['GET', 'DELETE'], '/mcp', mcpMethodNotAllowed)

@@ -1294,47 +1294,13 @@ describe('un-reminder-worker', () => {
 
   // ---- Health endpoint test ----
 
-  it('GET /v1/health returns daily spend', async () => {
-    const req = makeRequest('/v1/health')
-    const ctx = createExecutionContext()
-    const res = await app.fetch(req, testEnv(), ctx)
-    await waitOnExecutionContext(ctx)
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { status: string; spendUsedToday: number; generationVersion: number }
-    expect(body.status).toBe('ok')
-    expect(typeof body.spendUsedToday).toBe('number')
-    expect(Number.isInteger(body.generationVersion)).toBe(true)
-    expect(body.generationVersion).toBeGreaterThanOrEqual(1)
-  })
-
-  it('GET /v1/health echoes the configured generation version', async () => {
+  it('GET /v1/health returns only status and generation version', async () => {
     const req = makeRequest('/v1/health')
     const ctx = createExecutionContext()
     const res = await app.fetch(req, { ...testEnv(), UR_GENERATION_VERSION: '7' }, ctx)
     await waitOnExecutionContext(ctx)
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { generationVersion: number }
-    expect(body.generationVersion).toBe(7)
-  })
-
-  it('GET /v1/health reports the Play Integrity key as configured', async () => {
-    const req = makeRequest('/v1/health')
-    const ctx = createExecutionContext()
-    const res = await app.fetch(req, testEnv(), ctx)
-    await waitOnExecutionContext(ctx)
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { integrity: string }
-    expect(body.integrity).toBe('configured')
-  })
-
-  it('GET /v1/health reports a missing Play Integrity key as unconfigured', async () => {
-    const req = makeRequest('/v1/health')
-    const ctx = createExecutionContext()
-    const res = await app.fetch(req, { ...testEnv(), UR_PLAY_INTEGRITY_SA_KEY: undefined }, ctx)
-    await waitOnExecutionContext(ctx)
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { integrity: string }
-    expect(body.integrity).toBe('unconfigured')
+    expect(await res.json()).toEqual({ status: 'ok', generationVersion: 7 })
   })
 
   it('GET /v1/health returns 503 when the generation version is malformed', async () => {
@@ -1345,11 +1311,71 @@ describe('un-reminder-worker', () => {
     expect(res.status).toBe(503)
   })
 
-  it('GET /v1/health returns 503 KV unavailable when spend cannot be read', async () => {
+  it('GET /v1/health answers without reading spend', async () => {
+    const get = vi.spyOn(env.UR_SPEND, 'get').mockRejectedValue(new Error('kv down'))
+    try {
+      const req = makeRequest('/v1/health')
+      const ctx = createExecutionContext()
+      const res = await app.fetch(req, { ...testEnv(), UR_DAILY_CAP_CENTS: 'lots' }, ctx)
+      await waitOnExecutionContext(ctx)
+      expect(res.status).toBe(200)
+      expect(get).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  // ---- Service status endpoint tests ----
+
+  it('GET /v1/status returns 401 without a bearer token', async () => {
+    const req = makeRequest('/v1/status')
+    const ctx = createExecutionContext()
+    const res = await app.fetch(req, testEnv(), ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(401)
+  })
+
+  it('GET /v1/status reports service-wide spend against caps', async () => {
+    const e = testEnv()
+    await e.UR_SPEND.put(dailySpendKey(), '0.1')
+    const req = makeRequest('/v1/status', { headers: bearer(TOKEN_A) })
+    const ctx = createExecutionContext()
+    const res = await app.fetch(req, e, ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      spendUsedToday: 0.1,
+      spendUsedMonth: 0,
+      capDaily: 0.5,
+      capMonthly: 5,
+      integrity: 'configured',
+    })
+  })
+
+  it('GET /v1/status needs no Play Integrity token', async () => {
+    const req = makeRequest('/v1/status', { headers: bearer(TOKEN_C) })
+    const ctx = createExecutionContext()
+    const res = await app.fetch(req, testEnv(), ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(200)
+    expect(fetchCallIndex).toBe(0)
+  })
+
+  it('GET /v1/status reports a missing Play Integrity key as unconfigured', async () => {
+    const req = makeRequest('/v1/status', { headers: bearer(TOKEN_A) })
+    const ctx = createExecutionContext()
+    const res = await app.fetch(req, { ...testEnv(), UR_PLAY_INTEGRITY_SA_KEY: undefined }, ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { integrity: string }
+    expect(body.integrity).toBe('unconfigured')
+  })
+
+  it('GET /v1/status returns 503 KV unavailable when spend cannot be read', async () => {
     const get = vi.spyOn(env.UR_SPEND, 'get').mockRejectedValue(new Error('kv down'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const req = makeRequest('/v1/health')
+      const req = makeRequest('/v1/status', { headers: bearer(TOKEN_A) })
       const ctx = createExecutionContext()
       const res = await app.fetch(req, testEnv(), ctx)
       await waitOnExecutionContext(ctx)
@@ -1366,11 +1392,11 @@ describe('un-reminder-worker', () => {
     ['UR_DAILY_CAP_CENTS', 'lots'],
     ['UR_MONTHLY_CAP_CENTS', undefined],
     ['UR_MONTHLY_CAP_CENTS', 'lots'],
-  ])('GET /v1/health returns 503 when %s is %s', async (name, value) => {
+  ])('GET /v1/status returns 503 when %s is %s', async (name, value) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const get = vi.spyOn(env.UR_SPEND, 'get')
     try {
-      const req = makeRequest('/v1/health')
+      const req = makeRequest('/v1/status', { headers: bearer(TOKEN_A) })
       const ctx = createExecutionContext()
       const res = await app.fetch(req, { ...testEnv(), [name]: value }, ctx)
       await waitOnExecutionContext(ctx)

@@ -132,7 +132,7 @@ Owner steps, in order:
 5. Mint an exempt token for your own debug builds: `npm run tokens -- mint --label alex-dev --integrity-exempt`.
 
 The gate is already enforced, so do these before the first Release run: without step 3 every
-non-exempt request answers `503` (`/v1/health` reports `"integrity": "unconfigured"`), and without
+non-exempt request answers `503` (`/v1/status` reports `"integrity": "unconfigured"`), and without
 step 4 the Release workflow fails before building.
 
 **What is enforced.** On the generation routes the gate runs after the bearer token is verified
@@ -210,7 +210,7 @@ model or prompt that produced it. Pricing constants in `src/lib/requesty.ts` fol
 
 The `REQUEST_LIMITER` binding in `wrangler.toml` allows 60 requests a minute per bucket. Every
 route but `/v1/health` is limited by the caller's network — its IPv4 address, or its IPv6 `/64` —
-before the bearer token is checked; the generation and history routes (`/v1/history`, `/mcp`) are
+before the bearer token is checked; the generation, status and history routes (`/v1/status`, `/v1/history`, `/mcp`) are
 limited again by the verified token,
 so one token cannot outrun the limit by spreading across addresses. Either answers
 `429 { "error": "Rate limit exceeded" }`. A request without the `CF-Connecting-IP` header
@@ -224,9 +224,15 @@ this further.
 
 ### `GET /v1/health`
 
-Returns worker status, the service-wide daily and monthly spend and caps (no per-token figures:
-the route is unauthenticated), the deployed `generationVersion`, and `integrity`: `"configured"` or
-`"unconfigured"` depending on whether `UR_PLAY_INTEGRITY_SA_KEY` is set (never its content).
+Public, no bearer token. Returns `{ "status": "ok", "generationVersion": <n> }` — the deployed
+generation version and nothing else.
+
+### `GET /v1/status`
+
+Requires a bearer token; runs no integrity check and no spend gate, so it still answers once a cap
+is reached. Returns the service-wide daily and monthly spend and caps in USD (`spendUsedToday`,
+`spendUsedMonth`, `capDaily`, `capMonthly`; no per-token figures), and `integrity`: `"configured"`
+or `"unconfigured"` depending on whether `UR_PLAY_INTEGRITY_SA_KEY` is set (never its content).
 
 ### `POST /v1/register`
 

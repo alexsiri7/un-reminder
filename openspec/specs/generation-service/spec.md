@@ -8,13 +8,23 @@ The app must never carry an LLM key, and a handful of friends must be able to sh
 
 ### Requirement: The service generates variants and ladders
 
-The service SHALL generate a batch of notification variants for a habit — given its title, tags, location, time of day, supported modes, optional personal style context and a count — returning each variant's text, shape, mode tags and optional video link together with the current generation version. It SHALL generate a six-entry description ladder from a habit title. It SHALL publicly report its health, spend used against caps, generation version and whether integrity checking is configured.
+The service SHALL generate a batch of notification variants for a habit — given its title, tags, location, time of day, supported modes, optional personal style context and a count — returning each variant's text, shape, mode tags and optional video link together with the current generation version. It SHALL generate a six-entry description ladder from a habit title.
 
 #### Scenario: Batch for a sitting-only habit
 - GIVEN a request for 50 variants of a habit supporting only sitting
 - WHEN the batch is generated
 - THEN each variant carries a shape and is tagged sitting or neutral
 - AND the response carries the current generation version
+
+### Requirement: Spend is reported only to token holders
+
+The service SHALL publicly report only its health and generation version. It SHALL report spend used against the service-wide caps, and whether integrity checking is configured, only to a caller holding a valid per-user token.
+
+#### Scenario: Public health reveals no spend
+- GIVEN a request to the health route without a token
+- WHEN it is answered
+- THEN it carries only the status and the generation version
+- AND it carries no spend, cap or integrity configuration
 
 ### Requirement: Each install holds its own token
 

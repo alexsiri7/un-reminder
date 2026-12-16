@@ -112,12 +112,16 @@ export const REGISTRATION_CAP_ERROR = 'Daily registration limit reached'
 
 export interface HealthResponse {
   status: 'ok'
+  /** Pools generated under any other version are stale; the app polls this daily. */
+  generationVersion: number
+}
+
+/** Body of `GET /v1/status`, served only to a bearer-token holder. Spend and caps are service-wide, in USD. */
+export interface ServiceStatusResponse {
   spendUsedToday: number
   spendUsedMonth: number
   capDaily: number
   capMonthly: number
-  /** Pools generated under any other version are stale; the app polls this daily. */
-  generationVersion: number
   /** Whether UR_PLAY_INTEGRITY_SA_KEY is set; without it every non-exempt request answers 503. */
   integrity: 'configured' | 'unconfigured'
 }
