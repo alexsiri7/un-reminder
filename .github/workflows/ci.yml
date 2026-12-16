@@ -74,8 +74,9 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       # Robolectric downloads its android-all SDK jar (~150 MB) into ~/.m2 itself, outside
-      # Gradle, in one attempt with no retry, so setup-gradle never caches it. Uncached, a
-      # single network blip on that fetch fails every Robolectric test in the run (#609).
+      # Gradle, so setup-gradle never caches it. This cache skips the download on warm runs
+      # (#609); cold runs, after a key change or before main's first green run, rely on the
+      # Unit tests step's retry (#611).
       - name: Cache Robolectric SDK jars
         if: needs.changes.outputs.docs_only != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -87,10 +88,27 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true'
         run: ./gradlew lint --stacktrace
 
+      # Robolectric fetches its SDK jar in one attempt and fails every Robolectric test when
+      # Maven Central refuses it (#611). Retry only on that signature: retrying any failure
+      # would hide real test failures and Paparazzi diffs.
       - name: Unit tests
         if: needs.changes.outputs.docs_only != 'true'
         id: unit_tests
-        run: ./gradlew test :app:verifyPaparazziRelease --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew test :app:verifyPaparazziRelease --stacktrace; then
+              exit 0
+            fi
+            if ! grep -rqs 'Failed to fetch maven artifact' app/build/test-results; then
+              exit 1
+            fi
+            cause=$(grep -rhoE -m1 'java\.io\.IOException: [^&<]*' app/build/test-results | head -n1 || true)
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Robolectric could not download its SDK jar (${cause:-no cause recorded}); retrying, attempt $((attempt + 1)) of 3."
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
         continue-on-error: true
 
       - name: Upload Paparazzi diff report
